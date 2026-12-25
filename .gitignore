@@ -1,0 +1,11 @@
+build/
+*.gba
+*.sav
+*.3dsx
+*.cia
+*.elf
+*.smdh
+*.bnr
+dspfirm.cdc
+speed.txt
+__pycache__/
