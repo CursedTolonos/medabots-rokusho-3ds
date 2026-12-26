@@ -5,6 +5,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "version.h"
+
+#define PORT_VERSION "1.3"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -17,6 +21,13 @@ enum RomStatus { ROM_OK, ROM_WRONG_SIZE, ROM_WRONG_GAME, ROM_MODIFIED };
 // Checks the ROM image at GBA_ROM_BASE and points its code addresses at the native functions. A ROM with changed
 // content is refused: the native code only fits the original's tables.
 enum RomStatus rom_prepare(uint32_t size);
+#define ROM_START 0xC0
+enum GameVersion rom_version(const uint8_t *start); // the game a file is, from its first ROM_START bytes
+
+// ---- ui/choose.c -------------------------------------------------------------------------------------
+// Asks a player who has both games which one to play. One of them has to be prepared: each has the pictures of both.
+// Returns GAME_VERSIONS if the platform asks to quit.
+enum GameVersion choose_game(enum GameVersion first);
 
 // ---- apu.c -------------------------------------------------------------------------------------------
 #define APU_RATE 32768

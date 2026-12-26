@@ -30,10 +30,16 @@ enum SheetId {
     ART_BOTS_2,
     ART_BOTS_3,
     ART_COMMANDS, // the six icons of the command ring, 32x32 each
+    ART_GAMES,    // the names of the two games from their title screens, 96x16 each, in the order of enum GameVersion
     ART_SHEETS
 };
 
 extern struct Sheet gArt[ART_SHEETS];
-void art_load(void);
+void art_load(void); // the first time it is called; both games have the same pictures
+
+#define ART_BANNER_W 240
+#define ART_BANNER_H 88
+// A picture from the intro: the Medabot of one of the two games (enum GameVersion).
+void art_banner(int game, uint16_t *out);
 
 #endif

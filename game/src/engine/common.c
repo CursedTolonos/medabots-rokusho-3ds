@@ -8,6 +8,7 @@
 #include "constants/medaparts.h"
 #include "constants/sprites.h"
 #include "constants/encounters.h"
+#include "version.h"
 
 static void scanline_scroll_vblank(void);
 
@@ -1418,17 +1419,19 @@ u32 resolve_area_sprite_set(u8 set) {
 
 // Map script: puts the first Medabot in team slot 0 (Medal 0 owned and set, parts 0x2A in use).
 void give_starter_medabot(void) {
+    u32 part = METABEE ? 0x2B : 0x2A; // PORT: another Medabot in the Metabee version
+
     gMedals[0].flags |= MEDAL_FLAG_OWNED | MEDAL_FLAG_IN_MEDABOT;
     gTeamSlots[0].state = 3;
-    gTeamSlots[0].medal = MEDAL_KUWAGATA;
-    gTeamSlots[0].head = 0x2A;
-    gTeamSlots[0].rightArm = 0x2A;
-    gTeamSlots[0].leftArm = 0x2A;
-    gTeamSlots[0].legs = 0x2A;
-    gMedapartInventory[0 * 240 + 0x2A * 2 + 1] = 1;
-    gMedapartInventory[1 * 240 + 0x2A * 2 + 1] = 1;
-    gMedapartInventory[2 * 240 + 0x2A * 2 + 1] = 1;
-    gMedapartInventory[3 * 240 + 0x2A * 2 + 1] = 1;
+    gTeamSlots[0].medal = METABEE ? MEDAL_KABUTO : MEDAL_KUWAGATA;
+    gTeamSlots[0].head = part;
+    gTeamSlots[0].rightArm = part;
+    gTeamSlots[0].leftArm = part;
+    gTeamSlots[0].legs = part;
+    gMedapartInventory[0 * 240 + part * 2 + 1] = 1;
+    gMedapartInventory[1 * 240 + part * 2 + 1] = 1;
+    gMedapartInventory[2 * 240 + part * 2 + 1] = 1;
+    gMedapartInventory[3 * 240 + part * 2 + 1] = 1;
 }
 
 void init_battle_scene(u32 mode, u32 id) {

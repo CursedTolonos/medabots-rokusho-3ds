@@ -33,6 +33,40 @@ Drawing, from version 1.2 on: the graphics chip makes the pictures larger and pu
   `make SPEED=1` builds the program that measures this.
 - Real console: version 1.2 was played on a New 3DS XL and works. Not tried: a real old 3DS.
 
+Two games, from version 1.3 on: the decompilation is the one of Rokusho Version. Compared with it, 3,534 of the 3,552 functions
+of Metabee Version are the same apart from addresses; the others differ in constants (title screen, intro, the Medabots Weekly
+lecture, the first Medabot), which `METABEE` in `port/include/version.h` chooses. Memory, saves and the link are the same. The
+data comes in the same order, 32 or 36 bytes further up, and about 28 KB of it are different (texts, scripts, some of the
+wild Robattles). `port/src/rom.c` moves a Metabee ROM image to Rokusho Version's places when it is loaded and corrects its
+20,000 pointers (`port/generated/rom_pointers.c`), so the same program plays it.
+- The result is the same as that of a second converter that works in another way (PC, every word of the data).
+- Rokusho Version: 309 recordings and scripts give the same pictures and states as version 1.2, frame by frame.
+- Metabee Version on the PC: the whole story from New Game to the staff roll, with every Robattle won by playing (4.9 million
+  frames, 22.8 hours of play time), and 238 test scenes. Not tried: the side quests on their own, and the story in an emulator.
+  Saving, starting again and going on from the save works.
+- In Azahar: eight Metabee recordings and scripts (75,000 frames) give the same places, states, sound and saves as on the PC;
+  colours are up to two steps (of 32) apart, as in Rokusho Version. Tried there as well: both ROMs, only one, none, a
+  changed one and another game, as `.3dsx` and with both ROMs as `.cia`.
+- Link play between two PC copies, up to 3 % of the datagrams lost: Rokusho with Metabee (24 Robattles, 18 trades, 12 Medal
+  gifts) and Metabee with Metabee (12, 9 and 6). Both sides were the same at every step, and what was saved was still there
+  after starting again.
+- Real console: version 1.3 starts both games on a New 3DS, and a few minutes of each were played. Not tried there: more of
+  Metabee Version, and link play between the two games.
+
+The folder on the SD card is `/3ds/medabotsRM/` from version 1.3 on; before, it was `/3ds/medabots-rokusho/`. ROMs, saves and
+notes in the old one are moved at the start (`move_old_files` in `platform/3ds/main.c`), but never onto a file that is already
+there: `rename` of the 3DS library would replace it. Tried in Azahar with three saves, both ROMs and a second start; the saves
+were the same afterwards, and of two saves with the same name both were still there.
+
+The logo in the HOME Menu is a 3D model from version 1.3 on (`platform/3ds/banner.cgfx`, written by `tools/model_banner.py`):
+- The HOME Menu turns the whole model around the upright axis. What should face the player hangs on a bone of its own that is a
+  billboard and has the flags to calculate its matrices; on the root this has no effect on the other bones.
+- Pictures in the file have to start at a multiple of 128 bytes, or the HOME Menu can freeze. The script does this for all data.
+- The limit is 512 KB unpacked; the logo has 201 KB and 1,940 triangles. There is no animation of its own in it.
+- An emulator does not show it. A second reader, written apart from the one that makes the file, went through all pointers and
+  name lists of the packed file and drew the model from it.
+- Real console: it works in the HOME Menu of a New 3DS.
+
 Checks worth repeating after changes:
 - struct layouts of the PC and the 3DS build have to be the same (DWARF sizes and offsets). `double` members need
   `packed, aligned(4)`: the ARM ABI would align them to 8 bytes.

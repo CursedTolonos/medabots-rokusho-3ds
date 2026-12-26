@@ -49,6 +49,8 @@ int ui_text(const uint8_t *text, int x, int y, int color, int shadow);
 void ui_text_in(const uint8_t *text, int x, int y, int w, int align, int color, int shadow);
 const uint8_t *ui_encode(const char *ascii); // valid until the next few calls
 void ui_label(const char *ascii, int x, int y, int w, int align, int color, int shadow);
+// Which version of the port this is and where it comes from: one line at the top, or with a notice at the bottom.
+void ui_about(bool notice);
 
 // ---- Without a graphics chip -----------------------------------------------------------------------------------------
 

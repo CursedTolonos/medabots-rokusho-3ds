@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draws what the HOME Menu shows for the port: icon.png, banner.png and the banner's sound, jingle.wav.
+"""Draws what the HOME Menu shows for the port: icon.png and the banner's sound, jingle.wav; also banner.png, a flat picture
+of the logo for other places. The logo that the HOME Menu itself shows is modelled in 3D by model_banner.py.
 
 Everything is drawn and computed here from shapes, a free font (DejaVu Sans) and notes. No file of the game is
 opened, and nothing is copied from it. Needs Pillow. The results are kept in platform/3ds, so a build does not run this.
@@ -86,7 +87,7 @@ def banner():
     im.paste(comb, mask=plate)
     for text, width, height, x, y, top, bottom in (
             ('MEDABOTS', 138, 30, 103, 40, (255, 250, 210), GOLD),
-            ('ROKUSHO', 112, 24, 116, 69, (255, 255, 255), (168, 214, 236))):
+            ('ROKUSHO & METABEE', 142, 18, 101, 72, (255, 255, 255), (168, 214, 236))):
         colour, mask = lettering(width * s, text, height * s, top, bottom)
         full = Image.new('L', (w, h))
         full.paste(mask, (x * s, y * s))

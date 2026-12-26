@@ -11,7 +11,7 @@
 #include "ui.h"
 
 #define WIDE 268 // columns of the field that fill the top screen
-#define VIEW_STRIDE 272
+#define VIEW_STRIDE OWN_STRIDE
 
 // The top screen's recent pictures: a menu that opens after a fade to black keeps the last one from before it.
 #define KEPT 4
@@ -287,4 +287,20 @@ void screen_draw(uint16_t *top, uint16_t *bottom, bool *top_changed, bool *botto
     if (chip)
         platform_compose(*top_changed ? &sTop : NULL, *bottom_changed ? &gUiBottom : NULL);
     sRefresh = false;
+}
+
+bool screen_own(const uint16_t *picture, bool changed, void (*draw)(void), uint16_t *top, uint16_t *bottom) {
+    changed |= sRefresh;
+    if (changed)
+        show_top(picture, GBA_WIDTH, top);
+    gUiBottom.picture = NULL;
+    ui_update(draw, sRefresh);
+    sRefresh = false;
+    if (bottom) {
+        ui_compose(sBottom, false);
+        show_bottom(bottom, 0, UI_W);
+    } else {
+        platform_compose(changed ? &sTop : NULL, &gUiBottom);
+    }
+    return changed;
 }

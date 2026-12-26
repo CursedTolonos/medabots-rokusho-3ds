@@ -463,6 +463,8 @@ static void draw_scene(void) {
     }
     if (touch_save_slots())
         draw_slots();
+    if (gGameMode == GAME_MODE_SCENE && gGameState <= MODE3_STATE_TITLE_SCREEN)
+        ui_about(!touch_save_slots());
     for (i = 0; i < count; i++) {
         draw_label_button(touch_scene_rect(i, count), buttons[i].label, count == 1);
         if (touch_pressed() == i)

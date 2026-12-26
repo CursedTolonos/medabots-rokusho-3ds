@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Generates port/generated/ from the decompilation's symbol lists (names and addresses only, no game data):
 
-ram_vars.h    every RAM variable of the game as a typed view of the port's EWRAM / IWRAM buffers
-rom_vars.h    every ROM table as a typed view of the ROM image, which the port loads at 0x08000000
-rom_fixups.c  the words of the ROM image that hold code addresses, with the native function for each
+ram_vars.h      every RAM variable of the game as a typed view of the port's EWRAM / IWRAM buffers
+rom_vars.h      every ROM table as a typed view of the ROM image, which the port loads at 0x08000000
+rom_fixups.c    the words of the ROM image that hold code addresses, with the native function for each
+rom_pointers.c  where the ROM image holds addresses of its own data, which differ in the Metabee version
 """
 import pathlib
 import re
@@ -56,7 +57,8 @@ with open(OUT / "rom_vars.h", "w", newline="\n") as o:
 functions = {l.split("\t")[2] for l in (UPSTREAM / "config/functions.tsv").read_text().splitlines()
              if l and not l.startswith("#") and len(l.split("\t")) > 2}
 data = {n for n, _ in rom} | {n for n, _, _ in ram}
-fix, skipped = [], set()
+NUMBER = "gDrumKit+0x4F888"  # 0x08101010 in gBombGameBannerEva and Evb: numbers that only look like an address
+fix, pointers, skipped = [], [], set()
 for f in sorted((UPSTREAM / "config/data_ptrs").glob("*.tsv")):
     for line in f.read_text().splitlines():
         if not line or line.startswith("#"):
@@ -67,6 +69,8 @@ for f in sorted((UPSTREAM / "config/data_ptrs").glob("*.tsv")):
             fix.append((int(addr, 16) & 0x1FFFFFF, sym))
         elif sym not in data:
             skipped.add(sym)
+        elif target != NUMBER:
+            pointers.append(int(addr, 16) & 0x1FFFFFF)
 names = sorted({s for _, s in fix})
 with open(OUT / "rom_fixups.c", "w", newline="\n") as o:
     o.write(GUARD + '#include "rom_fixups.h"\n\n')
@@ -76,7 +80,21 @@ with open(OUT / "rom_fixups.c", "w", newline="\n") as o:
     for a, n in sorted(fix):
         o.write("    {0x%06X, %s},\n" % (a, n))
     o.write("};\n\nconst unsigned int gRomFixupCount = sizeof(gRomFixups) / sizeof(gRomFixups[0]);\n")
-print(len(ram), "RAM,", len(rom), "ROM symbols;", len(fix), "code pointers to", len(names), "functions; unknown:",
+runs = []  # [first, count, bytes from one to the next]
+for a in sorted(pointers):
+    if runs and runs[-1][1] == 1 and a - runs[-1][0] < 0x100:
+        runs[-1][1:] = 2, a - runs[-1][0]
+    elif runs and runs[-1][1] > 1 and a == runs[-1][0] + runs[-1][1] * runs[-1][2]:
+        runs[-1][1] += 1
+    else:
+        runs.append([a, 1, 4])
+with open(OUT / "rom_pointers.c", "w", newline="\n") as o:
+    o.write(GUARD + '#include "rom_fixups.h"\n\nconst struct RomPointers gRomPointers[] = {\n')
+    for run in runs:
+        o.write("    {0x%06X, %d, %d},\n" % tuple(run))
+    o.write("};\n\nconst unsigned int gRomPointersCount = sizeof(gRomPointers) / sizeof(gRomPointers[0]);\n")
+print(len(ram), "RAM,", len(rom), "ROM symbols;", len(fix), "code pointers to", len(names), "functions;",
+      len(pointers), "data pointers; unknown:",
       sorted(skipped)[:20])
 missing = [n for n, _ in rom if n not in declared and re.search(r"\b%s\b" % n, sources)]
 print("used but undeclared:", missing[:20])

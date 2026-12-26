@@ -6,6 +6,9 @@
 // 1-3 shared fade / exit helpers. Each sprite runs a per-frame effect from gTitleSpriteEffects
 // (work[TITLE_SPR_EFFECT]).
 #include "global.h"
+#include "version.h"
+
+#define VERSION_NAME_FRAME (METABEE ? 0x210 : 0x211) // PORT: the sprite "Metabee Version" or "Rokusho Version"
 #include "constants/sprites.h"
 
 // gSpriteEntries work[] / work16[] indices
@@ -183,7 +186,7 @@ void title_screen_show_logo(void) {
 void title_screen_slide_in_sprites(void) {
     if (gSceneWork.timer == 0) {
         play_song(0);
-        sprite_entry_init(1, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(1), 0x211, 1, 3);
+        sprite_entry_init(1, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(1), VERSION_NAME_FRAME, 1, 3);
         gSpriteEntries[1].x = 0x118;
         gSpriteEntries[1].y = 0x55;
         gSpriteEntries[1].order = 0x20;
@@ -301,7 +304,7 @@ void title_screen_skip_intro(void) {
     gSpriteEntries[0].y = 0x3C;
     gSpriteEntries[0].order = 0x10;
     title_sprite_start_effect(0, 0);
-    sprite_entry_init(1, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(1), 0x211, 1, 3);
+    sprite_entry_init(1, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(1), VERSION_NAME_FRAME, 1, 3);
     gSpriteEntries[1].x = 0x78;
     gSpriteEntries[1].y = 0x55;
     gSpriteEntries[1].order = 0x20;

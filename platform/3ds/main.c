@@ -10,6 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "folder.h"
 #include "gba_mem.h"
 #include "gpu.h"
 #include "link.h"
@@ -17,7 +18,7 @@
 #include "speed.h"
 #include "speed_test.h"
 
-#define FOLDER "sdmc:/3ds/medabots-rokusho"
+#define OLD_FOLDER "sdmc:/3ds/medabots-rokusho" // up to version 1.2, which only had that game
 #define FAST_FORWARD 4 // times the normal speed
 
 #ifdef TEST_BUILD // plays a script, at full speed unless there is a file test/paced.txt (test_run.c)
@@ -153,7 +154,7 @@ static void wait_for_turn(void) {
     }
     if (SPEED_TESTING && ++sWritten >= 30 * 60) { // half a minute; it may be switched off at any time
         sWritten = 0;
-        speed_write(FOLDER "/speed-test.txt", VERSION, sStats.sound_gaps);
+        speed_write(FOLDER "/speed-test.txt", PORT_VERSION, sStats.sound_gaps);
         sDue = sRefreshes;
     }
     if ((s32)(sRefreshes - sDue) > 6) // after a pause or a long load: start afresh
@@ -166,7 +167,7 @@ static void write_stats(void) {
     FILE *f = SPEED_TESTING ? NULL : sStats.frames ? fopen(FOLDER "/speed.txt", "w") : NULL;
     if (!f)
         return;
-    fprintf(f, "version: " VERSION "\nframes: %u\npictures left out: %u\nlate frames: %u\nsound gaps: %u\n", sStats.frames, sStats.left_out,
+    fprintf(f, "version: " PORT_VERSION "\nframes: %u\npictures left out: %u\nlate frames: %u\nsound gaps: %u\n", sStats.frames, sStats.left_out,
             sStats.late, sStats.sound_gaps);
     fprintf(f, "work per frame: %.1f ms of 16.7, longest %.1f ms\nsecond core: %s\n",
             sStats.busy / sStats.frames / CPU_TICKS_PER_MSEC, sStats.longest / CPU_TICKS_PER_MSEC, helper_runs() ? "yes" : "no");
@@ -424,11 +425,14 @@ bool platform_link_wait(void) {
 
 // ---- Files --------------------------------------------------------------------------------------------------------------
 
+static const char *const sGames[GAME_VERSIONS] = {[GAME_ROKUSHO] = "rokusho", [GAME_METABEE] = "metabee"};
+
 static void save_path(char *path, size_t size, int slot, const char *extension) {
+    const char *game = sGames[gGameVersion];
     if (slot == 0)
-        snprintf(path, size, FOLDER "/rokusho.%s", extension);
+        snprintf(path, size, FOLDER "/%s.%s", game, extension);
     else
-        snprintf(path, size, FOLDER "/rokusho-%d.%s", slot + 1, extension);
+        snprintf(path, size, FOLDER "/%s-%d.%s", game, slot + 1, extension);
 }
 
 static bool read_file(const char *path, void *data, size_t size) { // in one piece: small reads are slow
@@ -488,7 +492,7 @@ void platform_log(const char *format, ...) {
     if (!f)
         return;
     if (!begun)
-        fputs("version " VERSION "\n", f);
+        fputs("version " PORT_VERSION "\n", f);
     begun = true;
     va_start(args, format);
     vfprintf(f, format, args);
@@ -497,9 +501,10 @@ void platform_log(const char *format, ...) {
     fclose(f);
 }
 
-static void slot_file(bool write) { // which slot was used last
+static void slot_file(bool write) { // which slot of this game was used last
     char text[8] = "";
-    FILE *f = SPEED_TESTING && write ? NULL : fopen(FOLDER "/slot.txt", write ? "w" : "r");
+    const char *path = METABEE ? FOLDER "/slot-metabee.txt" : FOLDER "/slot.txt";
+    FILE *f = SPEED_TESTING && write ? NULL : fopen(path, write ? "w" : "r");
     if (write && f)
         fprintf(f, "%d\n", gSaveSlot + 1);
     if (!write) {
@@ -511,36 +516,92 @@ static void slot_file(bool write) { // which slot was used last
         fclose(f);
 }
 
-// Any file name will do: takes the first .gba file in the folder that is the right game.
-static enum RomStatus load_rom(void) {
-    enum RomStatus status = ROM_WRONG_SIZE, now;
+// ROMs, saves and notes in the folder of the older versions move over, so that nobody has to look for them. A file that is
+// there already is never replaced: the other one stays where it is.
+static void move_old_files(void) {
+    static const char *const kinds[] = {".gba", ".sav", ".tmp", ".txt"};
+    static char names[64][256];
+    char from[320], to[320];
+    int count = 0, i;
+    size_t kind;
+    struct dirent *entry;
+    struct stat st;
+    DIR *dir = opendir(OLD_FOLDER);
+
+    if (!dir)
+        return;
+    while (count < 64 && (entry = readdir(dir))) { // first the names: the folder must not change while it is read
+        const char *dot = strrchr(entry->d_name, '.');
+        for (kind = 0; dot && kind < sizeof(kinds) / sizeof(kinds[0]); kind++)
+            if (!strcasecmp(dot, kinds[kind]) && strlen(entry->d_name) < sizeof(names[0]))
+                strcpy(names[count++], entry->d_name);
+    }
+    closedir(dir);
+    for (i = 0; i < count; i++) {
+        snprintf(from, sizeof(from), OLD_FOLDER "/%.255s", names[i]);
+        snprintf(to, sizeof(to), FOLDER "/%.255s", names[i]);
+        if (!stat(from, &st) && S_ISREG(st.st_mode) && stat(to, &st)) // rename would replace it
+            rename(from, to);
+    }
+}
+
+// Any file name will do: the first .gba file in the folder that is an original ROM of this game. look = only tells whether
+// there is a file that seems to be one.
+static enum RomStatus load_rom(enum GameVersion game, bool look) {
+    enum RomStatus status = ROM_WRONG_SIZE;
     DIR *dir = opendir(FOLDER);
     struct dirent *entry;
     char path[512];
     struct stat st;
 
     while (dir && status != ROM_OK && (entry = readdir(dir))) {
+        static uint8_t start[ROM_START];
         const char *dot = strrchr(entry->d_name, '.');
         if (!dot || strcasecmp(dot, ".gba") || entry->d_name[0] == '.')
             continue;
         if (snprintf(path, sizeof(path), FOLDER "/%s", entry->d_name) >= (int)sizeof(path))
             continue;
-        if (stat(path, &st) || st.st_size != GBA_ROM_SIZE || !read_file(path, (void *)GBA_ROM_BASE, GBA_ROM_SIZE))
+        if (stat(path, &st) || st.st_size != GBA_ROM_SIZE || !read_file(path, start, sizeof(start)))
             continue;
-        now = rom_prepare(GBA_ROM_SIZE);
-        if (now == ROM_OK || status == ROM_WRONG_SIZE || now == ROM_MODIFIED)
-            status = now;
+        if (rom_version(start) != game) {
+            if (status == ROM_WRONG_SIZE)
+                status = ROM_WRONG_GAME;
+            continue;
+        }
+        if (look)
+            status = ROM_OK;
+        else if (read_file(path, (void *)GBA_ROM_BASE, GBA_ROM_SIZE))
+            status = rom_prepare(GBA_ROM_SIZE);
     }
     if (dir)
         closedir(dir);
     return status;
 }
 
+static enum GameVersion last_game(void) {
+    char text[16] = "";
+    FILE *f = fopen(FOLDER "/game.txt", "r");
+    if (f) {
+        if (!fgets(text, sizeof(text), f))
+            text[0] = 0;
+        fclose(f);
+    }
+    return strncmp(text, sGames[GAME_METABEE], strlen(sGames[GAME_METABEE])) ? GAME_ROKUSHO : GAME_METABEE;
+}
+
+static void remember_game(void) {
+    FILE *f = SPEED_TESTING ? NULL : fopen(FOLDER "/game.txt", "w");
+    if (f) {
+        fprintf(f, "%s\n", sGames[gGameVersion]);
+        fclose(f);
+    }
+}
+
 // ---- Start ------------------------------------------------------------------------------------------------------------------
 
 static void message(const char *text, const char *button) {
     consoleInit(GFX_TOP, NULL);
-    printf("\n  Medabots: Rokusho Version\n\n%s\n\n  %s\n", text, button);
+    printf("\n  Medabots\n\n%s\n\n  %s\n", text, button);
     while (aptMainLoop()) {
         gspWaitForVBlank();
         hidScanInput();
@@ -558,7 +619,7 @@ static void speed_message(void) {
              "  Choppy pictures and sound are expected.\n  Your saves are read, but never changed:\n"
              "  whatever you save here is lost at the end.\n\n"
              "  Please walk around, open the menus and have\n  a Robattle, for about five minutes.\n"
-             "  Then send speed-test.txt from the folder\n  /3ds/medabots-rokusho/ on the SD card.",
+             "  Then send speed-test.txt from the folder\n  /3ds/medabotsRM/ on the SD card.",
              slower < 2.2 ? "  !! This console did not slow down, so the\n  !! numbers will not be right.\n\n" : "", slower);
     message(text, "Press A to start.");
 }
@@ -566,15 +627,17 @@ static void speed_message(void) {
 int main(void) {
     static const char *const errors[] = {
         [ROM_WRONG_SIZE] = "  Your copy of the game was not found.\n\n"
-                           "  Put the ROM of\n  Medabots - Rokusho Version (USA)\n  into this folder of the SD card:\n\n"
-                           "  /3ds/medabots-rokusho/\n\n  The file name must end in .gba",
-        [ROM_WRONG_GAME] = "  The .gba file in /3ds/medabots-rokusho/\n  is another game or another version.\n\n"
-                           "  It has to be\n  Medabots - Rokusho Version (USA)",
-        [ROM_MODIFIED] = "  The ROM in /3ds/medabots-rokusho/ has\n  been changed (a patch or a bad copy).\n\n"
-                         "  This port needs the original\n  Medabots - Rokusho Version (USA)",
+                           "  Put the ROM of\n  Medabots - Rokusho Version (USA) or\n  Medabots - Metabee Version (USA), or both,\n"
+                           "  into this folder of the SD card:\n\n"
+                           "  /3ds/medabotsRM/\n\n  The file name must end in .gba",
+        [ROM_WRONG_GAME] = "  The .gba file in /3ds/medabotsRM/\n  is another game or another version.\n\n"
+                           "  It has to be\n  Medabots - Rokusho Version (USA) or\n  Medabots - Metabee Version (USA)",
+        [ROM_MODIFIED] = "  A ROM in /3ds/medabotsRM/ has\n  been changed (a patch or a bad copy).\n\n"
+                         "  This port needs the original\n  Medabots - Rokusho Version (USA) or\n  Medabots - Metabee Version (USA)",
     };
-    enum RomStatus status;
-    bool sound;
+    enum RomStatus status, other;
+    enum GameVersion game;
+    bool sound, both;
     u64 began;
 
     if (SPEED_TESTING)
@@ -584,14 +647,20 @@ int main(void) {
     gfxInitDefault();
     mkdir("sdmc:/3ds", 0777);
     mkdir(FOLDER, 0777);
+    move_old_files();
     began = speed_now();
-    status = load_rom();
+    game = last_game();
+    status = load_rom(game, false);
+    other = load_rom(!game, status == ROM_OK);
+    both = status == ROM_OK && other == ROM_OK;
     speed_loaded(began);
-    if (status != ROM_OK) {
-        message(errors[status], "Press A to close.");
+    if (status != ROM_OK && other != ROM_OK) {
+        message(errors[status > other ? status : other], "Press A to close.");
         gfxExit();
         return 0;
     }
+    if (status == ROM_MODIFIED)
+        message(errors[status], "Press A to play the other game.");
     if (SPEED_TESTING && !TESTING)
         speed_message();
     sound = sound_start();
@@ -609,19 +678,28 @@ int main(void) {
     aptHook(&sAptHook, on_apt, NULL);
     count_refreshes(); // after gpu_start, which takes the interrupt too
     helper_start();
-    slot_file(false);
 
-    port_run();
-
-    link_exit();
-    slot_file(true);
-    write_stats();
-    speed_write(FOLDER "/speed-test.txt", VERSION, sStats.sound_gaps);
+    game = both ? choose_game(gGameVersion) : gGameVersion;
+    status = game == gGameVersion || game == GAME_VERSIONS ? ROM_OK : load_rom(game, false);
+    if (status == ROM_OK && game != GAME_VERSIONS) {
+        remember_game();
+        slot_file(false);
+        port_run();
+        link_exit();
+        slot_file(true);
+        write_stats();
+        speed_write(FOLDER "/speed-test.txt", PORT_VERSION, sStats.sound_gaps);
+    }
     helper_stop();
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, NULL, NULL, false);
     aptUnhook(&sAptHook);
     sound_stop();
     gpu_stop();
     gfxExit();
+    if (status != ROM_OK) {
+        gfxInitDefault();
+        message(errors[status], "Press A to close.");
+        gfxExit();
+    }
     return 0;
 }

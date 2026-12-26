@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "../net/internet.h"
+#include "folder.h"
 #include "link.h"
 
 #define SOCKET_MEMORY 0x100000
@@ -80,7 +81,7 @@ unsigned net_random(void) {
 const char *net_servers(void) {
 #ifdef TEST_BUILD
     static char list[100];
-    FILE *f = fopen("sdmc:/3ds/medabots-rokusho/test/servers.txt", "r");
+    FILE *f = fopen(FOLDER "/test/servers.txt", "r");
     if (f) {
         if (fscanf(f, "%99s", list) != 1)
             list[0] = 0;
@@ -94,7 +95,7 @@ const char *net_servers(void) {
 
 bool net_fixed_port(void) {
 #ifdef TEST_BUILD
-    return access("sdmc:/3ds/medabots-rokusho/test/anyport.txt", F_OK);
+    return access(FOLDER "/test/anyport.txt", F_OK);
 #else
     return true;
 #endif

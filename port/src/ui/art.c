@@ -1,6 +1,7 @@
 #include "global.h"
 
 #include "art.h"
+#include "version.h"
 
 #include <stdlib.h>
 
@@ -63,11 +64,10 @@ static void palette(const void *src, u32 first, u32 colors) {
         sPalette[first + i] = s[i];
 }
 
-// Frame `frame` of the game's sprites with its centre at (cx, cy) of the sheet; colours from `pal`.
-static void draw_frame(struct Sheet *s, u32 frame, const u16 *pal, int cx, int cy) {
+// A frame of the game's sprites with its centre at (cx, cy) of the sheet; colours from `pal`.
+static void draw_frame(struct Sheet *s, const struct SpriteFrame *f, const u16 *pal, int cx, int cy) {
     static const u8 widths[4][4] = {{8, 16, 32, 64}, {16, 32, 32, 64}, {8, 8, 16, 32}, {8, 8, 8, 8}};
     static const u8 heights[4][4] = {{8, 16, 32, 64}, {8, 8, 16, 32}, {16, 32, 32, 64}, {8, 8, 8, 8}};
-    struct SpriteFrame *f = gSpriteFrameSets[frame >> 8][frame & 0xFF];
     u32 n;
     int i, j;
 
@@ -85,10 +85,30 @@ static void draw_frame(struct Sheet *s, u32 frame, const u16 *pal, int cx, int c
     }
 }
 
+void art_banner(int game, uint16_t *out) {
+    const u16 *pal = game == GAME_METABEE ? gIntroUnusedArtPalette : gIntroVersusArtPalette;
+    u8 *tile = malloc(0x8000);
+    u16 *map = malloc(30 * 20 * 2);
+    int x, y;
+
+    LZ77UnCompWram(game == GAME_METABEE ? gIntroUnusedArtTilesLz : gIntroVersusArtTilesLz, tile);
+    LZ77UnCompWram(game == GAME_METABEE ? gIntroUnusedArtTilemapLz : gIntroVersusArtTilemapLz, map);
+    for (y = 0; y < ART_BANNER_H; y++)
+        for (x = 0; x < ART_BANNER_W; x++) {
+            u32 e = map[(y / 8 + 1) * 30 + x / 8]; // the first row is black
+            int sx = (e & 0x400) ? 7 - x % 8 : x % 8, sy = (e & 0x800) ? 7 - y % 8 : y % 8;
+            *out++ = pal[tile[(e & 0x1FF) * 64 + sy * 8 + sx]] & 0x7FFF;
+        }
+    free(map);
+    free(tile);
+}
+
 void art_load(void) {
     static const u8 rows[4] = {0x1F, 0x2C, 0x39, 0x46};
     int i, x, y;
 
+    if (gArt[0].px)
+        return;
     sTiles = calloc(0x800, 32);
 
     tiles(gMedawatchBgTilesLz, 0);
@@ -134,6 +154,11 @@ void art_load(void) {
     tiles(gBattleUiSpriteTiles, 0x100);
     sheet_new(&gArt[ART_COMMANDS], 6 * 32, 32);
     for (i = 0; i < 6; i++)
-        draw_frame(&gArt[ART_COMMANDS], 0x60C + i, (const u16 *)gTargetLinePalette, i * 32 + 16, 16);
+        draw_frame(&gArt[ART_COMMANDS], gSpriteFrameSets[6][0xC + i], (const u16 *)gTargetLinePalette, i * 32 + 16, 16);
+
+    LZ77UnCompWram(gTitleObjTiles, sTiles);
+    sheet_new(&gArt[ART_GAMES], 96, 32);
+    draw_frame(&gArt[ART_GAMES], gSpriteFrameSets3[2][0x11], gTitleObjPalettes + 16, 48, 8 + GAME_ROKUSHO * 16);
+    draw_frame(&gArt[ART_GAMES], gSpriteFrameSets3[2][0x10], gTitleObjPalettes + 16, 48, 8 + GAME_METABEE * 16);
     free(sTiles);
 }

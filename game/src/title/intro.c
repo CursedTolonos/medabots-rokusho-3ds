@@ -3,9 +3,16 @@
 // out "SWORD" and "PIPO HAMMER" -> silhouette -> scan of "TATACKER" and "ANTENNA" -> Rokusho's sprite posing ->
 // silhouette -> Rokusho / Metabee art banner (mosaic in) -> Rokusho close-up art (white flash) -> title screen.
 // intro_update runs it; intro_check_skip lets START jump to the title screen.
-// The [1] entries of the gIntro* graphics tables are the Rokusho version's (index 0 presumably Metabee's).
+// The [1] entries of the gIntro* graphics tables are the Rokusho version's, the [0] entries the Metabee version's.
 #include "global.h"
 #include "constants/sprites.h"
+#include "version.h"
+
+// PORT: what differs in the Metabee version
+#define VERSION_ART (METABEE ? 0 : 1)                 // in the gIntro* graphics tables
+#define VERSION_PART (METABEE ? 0x2B : 0x2A)          // the Medaparts of the Medabot that is shown
+#define VERSION_POSE (METABEE ? 0x2C : 0x2D)
+#define VERSION_FRAME(n) ((METABEE ? 0x300 : 0x400) + (n)) // sprite frames
 
 // gSpriteEntries work[] / work16[] indices
 #define INTRO_SPR_ACTION 0x0    // gIntroSpriteActions index + 1, 0 = none
@@ -17,6 +24,7 @@
 static bool32 intro_eyes_fade_in_step(void);
 static bool32 intro_mosaic_fade_in_step(void);
 static void copy_tilemap_rect_to_vram(const u16 *src, u8 bg, u8 w, u8 h, u8 x, u8 y, u16 tile, u8 pal);
+void intro_load_art_unused(void); // PORT: the Metabee version's banner; only the Rokusho version doesn't use it
 static void intro_draw_counters(void);
 static void intro_clear_part_name(void);
 static void intro_clear_scan_text(void);
@@ -29,8 +37,9 @@ static void intro_draw_rokusho_pose(void) {
     if (gVBlankOamMode == 2) {
         u32 oam_fill = 0x200;
         DmaSet(3, &oam_fill, gSpriteWork->oamBuf, 0x85000100);
-        setup_scene_with_bg_and_sprites(0, 0x2A, 0x2A, 0x2A, 0x2A, 0x70, 0x50, gVBlankOamMode, 0xC, 0, 1, 0);
-        medabot_pose_anim_step(0, 0x2D, 0x2A);
+        setup_scene_with_bg_and_sprites(0, VERSION_PART, VERSION_PART, VERSION_PART, VERSION_PART, 0x70, 0x50,
+                                        gVBlankOamMode, 0xC, 0, 1, 0);
+        medabot_pose_anim_step(0, VERSION_POSE, VERSION_PART);
     }
 }
 
@@ -134,23 +143,23 @@ void intro_load_silhouette_scene(void) {
 
     LZ77UnCompVram(gIntroSilhouetteBgTiles, (void *)VRAM);
     LZ77UnCompVram(gIntroSilhouetteBg2Tiles, (void *)(VRAM + 0x8020));
-    LZ77UnCompVram(gIntroSilhouetteTiles[1], (void *)(VRAM + 0x8C80));
+    LZ77UnCompVram(gIntroSilhouetteTiles[VERSION_ART], (void *)(VRAM + 0x8C80));
     DmaSet(3, gIntroSilhouetteBgPalettes, PLTT, 0x84000080);
     DmaSet(3, gIntroSilhouetteBg2Palette, PLTT, 0x84000008);
-    DmaSet(3, gIntroSilhouettePals[1], PLTT + 0x20, 0x84000008);
+    DmaSet(3, gIntroSilhouettePals[VERSION_ART], PLTT + 0x20, 0x84000008);
     LZ77UnCompVram(gIntroSilhouetteBg1Tilemap, (void *)(VRAM + 0x7000));
     LZ77UnCompVram(gIntroSilhouetteBg3Tilemap, (void *)(VRAM + 0x7800));
     LZ77UnCompVram(gIntroSilhouetteBg2Tilemap, buf1);
     copy_tilemap_rect_to_vram(buf1, 0x1F, 0xA, 0xC, 0, 0, 1, 0);
-    LZ77UnCompVram(gIntroSilhouetteMaps[1], buf2);
+    LZ77UnCompVram(gIntroSilhouetteMaps[VERSION_ART], buf2);
     copy_tilemap_rect_to_vram(buf2, 0x1E, 0x14, 0x14, 0xA, 0, 0x64, 1);
     REG_BG1CNT = 0xE01;
     REG_BG3CNT = 0xF03;
     REG_BG0CNT = 0x1E08;
     REG_BG2CNT = 0x1F0A;
-    DmaSet(3, gIntroObjPals[1], PLTT + 0x200, 0x80000050);
-    sprite_entry_init(0, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE, 0x40D, 4, 3);
-    gSpriteEntries[0].x = 0x98;
+    DmaSet(3, gIntroObjPals[VERSION_ART], PLTT + 0x200, 0x80000050);
+    sprite_entry_init(0, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE, VERSION_FRAME(0xD), 4, 3);
+    gSpriteEntries[0].x = METABEE ? 0x90 : 0x98;
     gSpriteEntries[0].y = 0x40;
     scene_fade_in_start(2, 1, 0);
     gVBlankOamMode = 0;
@@ -182,21 +191,21 @@ void intro_load_scan_screen(void) {
     REG_BG2CNT = 0xE02;
     REG_BG3CNT = 0xF03;
     scene_fade_in_start(4, 1, 0);
-    sprite_entry_init(9, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), 0x404, 1, 3);
+    sprite_entry_init(9, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), VERSION_FRAME(4), 1, 3);
     gSpriteEntries[9].x = 8;
     gSpriteEntries[9].y = 0xA0;
-    sprite_entry_init(10, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), 0x405, 1, 3);
+    sprite_entry_init(10, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), VERSION_FRAME(5), 1, 3);
     gSpriteEntries[10].x = zero;
     gSpriteEntries[10].y = 0x90;
     for (i = 0; i <= 2; i++) {
         // FAKEMATCH: called without its prototype so the arguments are not narrowed to u8 / u16 first
-        ((void (*)())sprite_entry_init)(i + 11, 0xC400, i + 0x400, 0, 3);
+        ((void (*)())sprite_entry_init)(i + 11, 0xC400, VERSION_FRAME(i), 0, 3);
         gSpriteEntries[i + 11].x = 0xC0;
         gSpriteEntries[i + 11].y = 0xC8;
     }
     for (i = 0; i <= 5; i++) {
         // FAKEMATCH: called without its prototype so the arguments are not narrowed to u8 / u16 first
-        ((void (*)())sprite_entry_init)(i + 3, 0xC400, 0x408, 2, 3);
+        ((void (*)())sprite_entry_init)(i + 3, 0xC400, VERSION_FRAME(8), 2, 3);
         gSpriteEntries[i + 3].x = i * 8 + 0xA0;
         gSpriteEntries[i + 3].y = 0xC8;
         gSpriteEntries[i + 3].order = 0x20;
@@ -213,19 +222,19 @@ void intro_load_scan_screen(void) {
 }
 
 void intro_load_scan_sprites(void) {
-    LZ77UnCompVram(gIntroScanObjTiles[1], (void *)OBJ_VRAM0);
+    LZ77UnCompVram(gIntroScanObjTiles[VERSION_ART], (void *)OBJ_VRAM0);
     LZ77UnCompVram(gIntroScanTextGlyphs, gSceneWork.scanTextGlyphs);
     gGameSubState = 6;
 }
 
 void intro_load_rokusho_sprite(void) {
     u32 fill;
-    s32 legs = 0x2A;
+    s32 legs = VERSION_PART;
     init_medabot_sprite_tree();
     fill = 0x200;
     DmaSet(3, &fill, gSpriteWork->oamBuf, 0x85000100);
-    setup_scene_with_bg_and_sprites(0, 0x2A, 0x2A, 0x2A, legs, 0x78, 0x50, 2, 0xC, 0, 0, 0);
-    DmaSet(3, gIntroObjPals[1], PLTT + 0x200, 0x80000050);
+    setup_scene_with_bg_and_sprites(0, VERSION_PART, VERSION_PART, VERSION_PART, legs, 0x78, 0x50, 2, 0xC, 0, 0, 0);
+    DmaSet(3, gIntroObjPals[VERSION_ART], PLTT + 0x200, 0x80000050);
     scene_fade_in_start(2, 4, 0);
     REG_DISPCNT |= 0x1000;
     gSceneWork.nextSubState = 15;
@@ -233,11 +242,14 @@ void intro_load_rokusho_sprite(void) {
 }
 
 void intro_load_versus_scene(void) {
-    intro_load_versus_art();
+    if (METABEE)
+        intro_load_art_unused();
+    else
+        intro_load_versus_art();
     REG_MOSAIC = 0xFF;
     gSceneWork.stepFrames = 6;
     gBg0Scroll.y = 0xFFE4;
-    DmaSet(3, gIntroObjPals[1], PLTT + 0x200, 0x80000050);
+    DmaSet(3, gIntroObjPals[VERSION_ART], PLTT + 0x200, 0x80000050);
     gSceneWork.nextSubState = gSceneWork.param.afterSubState;
     gGameSubState = 4;
 }
@@ -260,7 +272,7 @@ void intro_scan_arms_state(void) {
         switch (gSceneWork.timer) {
         case 0:
             sprite_entry_init(1, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2) | SPRITE_FLAG_AFFINE,
-                              0x409, 3, 3);
+                              VERSION_FRAME(9), 3, 3);
             gSpriteEntries[1].x = 0x50;
             gSpriteEntries[1].y = 0x38;
             gSpriteEntries[1].scale_x = 2;
@@ -276,7 +288,7 @@ void intro_scan_arms_state(void) {
             break;
         case 2:
             sprite_entry_init(2, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(1) | SPRITE_FLAG_AFFINE,
-                              0x406, 2, 3);
+                              VERSION_FRAME(6), 2, 3);
             gSpriteEntries[2].x = 0xB8;
             gSpriteEntries[2].y = 0x70;
             gSpriteEntries[2].scale_x = 2;
@@ -321,7 +333,7 @@ void intro_scan_arms_state(void) {
     } else {
         switch (gSceneWork.timer) {
         case 0xC5:
-            gSpriteEntries[1].frame = 0x40A;
+            gSpriteEntries[1].frame = VERSION_FRAME(0xA);
             gSpriteEntries[1].y = 0x38;
             gSpriteEntries[1].scale_x = 2;
             gSpriteEntries[1].scale_y = 2;
@@ -333,7 +345,7 @@ void intro_scan_arms_state(void) {
                 gSceneWork.timer++;
             break;
         case 0xC7:
-            gSpriteEntries[2].frame = 0x407;
+            gSpriteEntries[2].frame = VERSION_FRAME(7);
             gSpriteEntries[2].y = 0x70;
             gSpriteEntries[2].scale_x = 2;
             gSpriteEntries[2].scale_y = 2;
@@ -392,7 +404,7 @@ void intro_scan_legs_head_state(void) {
         switch (gSceneWork.timer) {
         case 0:
             sprite_entry_init(1, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2) | SPRITE_FLAG_AFFINE,
-                              0x40B, 3, 3);
+                              VERSION_FRAME(0xB), 3, 3);
             gSpriteEntries[1].x = 0x50;
             gSpriteEntries[1].y = 0x38;
             gSpriteEntries[1].scale_x = 2;
@@ -408,7 +420,7 @@ void intro_scan_legs_head_state(void) {
             break;
         case 2:
             sprite_entry_init(2, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(1) | SPRITE_FLAG_AFFINE,
-                              0x406, 2, 3);
+                              VERSION_FRAME(6), 2, 3);
             gSpriteEntries[2].x = 0xB8;
             gSpriteEntries[2].y = 0x70;
             gSpriteEntries[2].scale_x = 2;
@@ -453,7 +465,7 @@ void intro_scan_legs_head_state(void) {
     } else {
         switch (gSceneWork.timer) {
         case 0xC5:
-            gSpriteEntries[1].frame = 0x40C;
+            gSpriteEntries[1].frame = VERSION_FRAME(0xC);
             gSpriteEntries[1].y = 0x38;
             gSpriteEntries[1].scale_x = 2;
             gSpriteEntries[1].scale_y = 2;
@@ -465,7 +477,7 @@ void intro_scan_legs_head_state(void) {
                 gSceneWork.timer++;
             break;
         case 0xC7:
-            gSpriteEntries[2].frame = 0x407;
+            gSpriteEntries[2].frame = VERSION_FRAME(7);
             gSpriteEntries[2].y = 0x70;
             gSpriteEntries[2].scale_x = 2;
             gSpriteEntries[2].scale_y = 2;
@@ -637,7 +649,7 @@ static void copy_tilemap_rect_to_vram(const u16 *src, u8 bg, u8 w, u8 h, u8 x, u
 }
 
 u32 intro_type_part_name(u8 part) {
-    const u8 *str = gIntroScanStrings[part + 4];
+    const u8 *str = gIntroScanStrings[part + (METABEE ? 0 : 4)];
     u8 ch;
 
     str += gSceneWork.partNameLen;
@@ -701,7 +713,7 @@ static void intro_draw_counters(void) {
 }
 
 // Pointer line `lineIdx` of scan `part`: start column, row, end column, end row.
-#define ROW_ENT(field) gIntroPointerLines[gSceneWork.lineIdx * 4 + part * 12 + 0x30 + (field)]
+#define ROW_ENT(field) gIntroPointerLines[gSceneWork.lineIdx * 4 + part * 12 + (METABEE ? 0 : 0x30) + (field)]
 
 u32 intro_draw_pointer_line(u8 part) {
     u16 tile = 0xD2;
@@ -721,13 +733,13 @@ u32 intro_draw_pointer_line(u8 part) {
         if (ROW_ENT(3) + gSceneWork.lineStep < ROW_ENT(1)) {
             slot = gSceneWork.lineIdx * 2 + (gSceneWork.lineStep + first_slot);
             // FAKEMATCH: called without its prototype so the arguments are not narrowed to u8 / u16 first
-            ((void (*)())sprite_entry_init)(slot, 0xC400, 0x403, 0, 3);
+            ((void (*)())sprite_entry_init)(slot, 0xC400, VERSION_FRAME(3), 0, 3);
             gSpriteEntries[slot].x = (ROW_ENT(0) + gSceneWork.lineStep) * 8;
             gSpriteEntries[slot].y = (ROW_ENT(1) - gSceneWork.lineStep) * 8 - 4;
         } else if (ROW_ENT(1) + gSceneWork.lineStep < ROW_ENT(3)) {
             slot = gSceneWork.lineIdx * 2 + (gSceneWork.lineStep + first_slot);
             // FAKEMATCH: called without its prototype so the arguments are not narrowed to u8 / u16 first
-            ((void (*)())sprite_entry_init)(slot, 0xE400, 0x403, 0, 3);
+            ((void (*)())sprite_entry_init)(slot, 0xE400, VERSION_FRAME(3), 0, 3);
             gSpriteEntries[slot].x = (ROW_ENT(0) + gSceneWork.lineStep) * 8;
             gSpriteEntries[slot].y = (ROW_ENT(1) + gSceneWork.lineStep) * 8 + 12;
         } else {

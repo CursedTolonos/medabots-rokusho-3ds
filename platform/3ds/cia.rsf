@@ -1,7 +1,7 @@
 # What the installed program is called and may do (makerom reads this; see "make cia").
 BasicInfo:
-  Title                   : MedaRokusho
-  ProductCode             : CTR-H-MDRK
+  Title                   : MedaRM
+  ProductCode             : CTR-H-MDRM
   Logo                    : Homebrew
 
 TitleInfo:

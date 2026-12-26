@@ -9,9 +9,12 @@ endif
 
 ROOT   := $(abspath $(CURDIR)/../..)
 BUILD  ?= $(ROOT)/build/3ds$(if $(TEST),-test)$(if $(SPEED),-speed)
-NAME   := medabots-$(if $(SPEED),speed-test,rokusho)
+NAME   := $(if $(SPEED),medabots-speed-test,medabotsRM)
 RSF    := $(if $(SPEED),$(BUILD)/speed.rsf,cia.rsf)
-VERSION := 1.2
+TITLE  := $(if $(SPEED),Medabots speed test,Medabots: Rokusho & Metabee)
+# The title's version for the console: 1.3 is 1.0.3 there, because makerom 0.19.0 drops the number in the middle. Up to 1.2 it was
+# always 1.0.0. The console should see a newer title, or the HOME Menu may go on showing the name and icon that it knows.
+TITLE_VERSION := $(shell sed -n 's/^\#define PORT_VERSION "\([0-9]*\)\.\([0-9]*\)".*/-major \1 -minor 0 -micro \2/p' $(ROOT)/port/include/port.h)
 BIN    := $(DEVKITPRO)/devkitARM/bin/arm-none-eabi-
 CC     := $(BIN)gcc
 CTRU   := $(DEVKITPRO)/libctru
@@ -49,19 +52,19 @@ $(BUILD)/$(NAME).3dsx: $(BUILD)/$(NAME).elf $(BUILD)/$(NAME).smdh
 
 $(BUILD)/$(NAME).smdh: icon.png
 	@mkdir -p $(@D)
-	$(TOOLS)/smdhtool --create "$(if $(SPEED),Medabots speed test,Medabots: Rokusho)" "Medabots: Rokusho Version for New 3DS" "medabots-rokusho-3ds" $< $@
+	$(TOOLS)/smdhtool --create "$(TITLE)" "$(TITLE)" "CursedTolonos" $< $@
 
 $(BUILD)/$(NAME).cia: $(BUILD)/$(NAME).elf $(BUILD)/$(NAME).smdh $(BUILD)/$(NAME).bnr $(RSF)
-	$(MAKEROM) -f cia -o $@ -elf $< -rsf $(RSF) -icon $(BUILD)/$(NAME).smdh -banner $(BUILD)/$(NAME).bnr -target t -exefslogo
+	$(MAKEROM) -f cia -o $@ -elf $< -rsf $(RSF) -icon $(BUILD)/$(NAME).smdh -banner $(BUILD)/$(NAME).bnr -target t -exefslogo $(TITLE_VERSION)
 
 $(BUILD)/speed.rsf: cia.rsf
 	@mkdir -p $(@D)
-	sed -e 's/MedaRokusho/MedaSpeed/' -e 's/CTR-H-MDRK/CTR-H-MDRS/' -e 's/FA24E/FA24F/' -e 's/fa24e/fa24f/' \
+	sed -e 's/MedaRM/MedaSpeed/' -e 's/CTR-H-MDRM/CTR-H-MDRS/' -e 's/FA24E/FA24F/' -e 's/fa24e/fa24f/' \
 	  -e 's/804MHz/268MHz/' -e 's/\(EnableL2Cache *: \)true/\1false/' $< > $@
 
-$(BUILD)/$(NAME).bnr: banner.png jingle.wav
+$(BUILD)/$(NAME).bnr: banner.cgfx jingle.wav
 	@mkdir -p $(@D)
-	$(BANNERTOOL) makebanner -i banner.png -a jingle.wav -o $@
+	$(BANNERTOOL) makebanner -ci banner.cgfx -a jingle.wav -o $@
 
 $(BUILD)/$(NAME).elf: $(OBJS)
 	@$(CC) -specs=3dsx.specs $(ARCH) -g -Wl,--gc-sections,--no-enum-size-warning,-Map,$(BUILD)/$(NAME).map -o $@ $(OBJS) \
@@ -86,7 +89,7 @@ $(BUILD)/platform/test/%.o: $(ROOT)/platform/test/%.c
 
 $(BUILD)/%.o: %.c
 	@mkdir -p $(@D)
-	@$(CC) $(COMMON) $(TESTFLG) -DVERSION='"$(VERSION)"' -std=gnu11 -O2 -Wall -Wextra -D__3DS__ -I$(CTRU)/include -I$(ROOT)/port/include -c $< -o $@
+	@$(CC) $(COMMON) $(TESTFLG) -std=gnu11 -O2 -Wall -Wextra -D__3DS__ -I$(CTRU)/include -I$(ROOT)/port/include -c $< -o $@
 
 $(BUILD)/flat.o: flat.v.pica
 	@mkdir -p $(@D)

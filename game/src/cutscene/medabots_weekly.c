@@ -7,6 +7,12 @@
 // mode 1. Sprite moves are effects from gWeeklySpriteEffects, run every frame by weekly_run_sprite_effects.
 #include "global.h"
 #include "constants/sprites.h"
+#include "version.h"
+
+// PORT: the Medabot of the lecture is another one in the Metabee version
+#define VERSION_PART (METABEE ? 0x2B : 0x2A)
+#define VERSION_POSE (METABEE ? 0x2C : 0x2D)
+#define VERSION_FRAME(n) (0x500 + (n) + (METABEE ? 4 : 0))
 
 // gSpriteEntries work[] / work16[] indices
 #define WEEKLY_SPR_EFFECT 0x0       // gWeeklySpriteEffects index + 1, 0 = none
@@ -168,7 +174,7 @@ void weekly_show_lecture(void) {
     DmaSet(3, &gWeeklyObjPalettes[0xE0], PLTT + 0x200, 0x80000010);
     DmaSet(3, &gWeeklyObjPalettes[0xC0], PLTT + 0x220, 0x80000010);
     DmaSet(3, &gWeeklyObjPalettes[0x80], PLTT + 0x300, 0x80000040);
-    DmaSet(3, &gWeeklyObjPalettes[0], PLTT + 0x380, 0x80000040);
+    DmaSet(3, &gWeeklyObjPalettes[METABEE ? 0x40 : 0], PLTT + 0x380, 0x80000040);
     REG_BG1CNT = 0x1509;
     REG_BG2CNT = 0x160A;
     REG_BG3CNT = 0x170B;
@@ -191,23 +197,23 @@ void weekly_show_lecture(void) {
     gSpriteEntries[9].x = 0x40;
     gSpriteEntries[9].y = 0x42;
     gSpriteEntries[9].order = 0x20;
-    sprite_entry_init(2, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), 0x500, 8, 3);
+    sprite_entry_init(2, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), VERSION_FRAME(0), 8, 3);
     gSpriteEntries[2].x = 0x50;
     gSpriteEntries[2].y = -0x30;
     gSpriteEntries[2].order = 0x25;
-    sprite_entry_init(1, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), 0x50C, 1, 3);
+    sprite_entry_init(1, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), METABEE ? 0x50D : 0x50C, 1, 3);
     gSpriteEntries[1].x = 0x50;
     gSpriteEntries[1].y = -0x30;
     gSpriteEntries[1].order = 0x30;
-    sprite_entry_init(3, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), 0x501, 8, 3);
+    sprite_entry_init(3, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), VERSION_FRAME(1), 8, 3);
     gSpriteEntries[3].x = 0x28;
     gSpriteEntries[3].y = -0x30;
     gSpriteEntries[3].order = 0x29;
-    sprite_entry_init(4, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), 0x502, 8, 3);
+    sprite_entry_init(4, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), VERSION_FRAME(2), 8, 3);
     gSpriteEntries[4].x = 0x54;
     gSpriteEntries[4].y = -0x30;
     gSpriteEntries[4].order = 0x1D;
-    sprite_entry_init(5, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), 0x503, 8, 3);
+    sprite_entry_init(5, SPRITE_FLAG_ENABLED | SPRITE_FLAG_VISIBLE | SPRITE_PRIORITY(2), VERSION_FRAME(3), 8, 3);
     gSpriteEntries[5].x = 0x50;
     gSpriteEntries[5].y = -0x30;
     gSpriteEntries[5].order = 0x29;
@@ -972,7 +978,7 @@ u32 weekly_lecture_show_medabot(void) {
         init_medabot_sprite_tree();
         fill = 0x200;
         DmaSet(3, &fill, gSpriteWork->oamBuf, 0x85000100);
-        setup_scene_with_bg_and_sprites(0, 0x2A, 0x2A, 0x2A, 0x2A, 0x40, 0x42, 2, 8, 0, 0, 0);
+        setup_scene_with_bg_and_sprites(0, VERSION_PART, VERSION_PART, VERSION_PART, VERSION_PART, 0x40, 0x42, 2, 8, 0, 0, 0);
         gSceneWork.progress.lecture.state++;
     }
     return 0;
@@ -984,8 +990,8 @@ u32 weekly_lecture_start_pose(void) {
 
     fill = 0x200;
     DmaSet(3, &fill, gSpriteWork->oamBuf, 0x85000100);
-    setup_scene_with_bg_and_sprites(0, 0x2A, 0x2A, 0x2A, 0x2A, 0x40, 0x42, 2, 8, 0, 1, 0);
-    medabot_pose_anim_step(0, 0x2D, 0);
+    setup_scene_with_bg_and_sprites(0, VERSION_PART, VERSION_PART, VERSION_PART, VERSION_PART, 0x40, 0x42, 2, 8, 0, 1, 0);
+    medabot_pose_anim_step(0, VERSION_POSE, 0);
     gSceneWork.progress.lecture.state++;
     gSceneWork.progress.lecture.step = 0;
     return 0;
@@ -1011,7 +1017,7 @@ u32 weekly_lecture_run_pose(void) {
     *&sprites[5].y = 0xC8;
     fill = 0x200;
     DmaSet(3, &fill, gSpriteWork->oamBuf, 0x85000100);
-    setup_scene_with_bg_and_sprites(0, 0x2A, 0x2A, 0x2A, 0x2A, 0x40, 0x42, 2, 8, none, 1, none);
+    setup_scene_with_bg_and_sprites(0, VERSION_PART, VERSION_PART, VERSION_PART, VERSION_PART, 0x40, 0x42, 2, 8, none, 1, none);
     switch (script[gSceneWork.progress.lecture.pos]) {
     case 0:
         if (script[gSceneWork.progress.lecture.pos + 1] >= gSceneWork.progress.lecture.step++)
@@ -1027,7 +1033,7 @@ u32 weekly_lecture_run_pose(void) {
     case 2:
         break;
     }
-    if (medabot_pose_anim_step(0, 0x2D, 0) != 0) {
+    if (medabot_pose_anim_step(0, VERSION_POSE, 0) != 0) {
         gSceneWork.progress.lecture.state = 0;
         return 1;
     }

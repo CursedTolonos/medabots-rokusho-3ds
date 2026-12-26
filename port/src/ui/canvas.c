@@ -384,6 +384,17 @@ void ui_label(const char *ascii, int x, int y, int w, int align, int color, int 
     ui_text_in(ui_encode(ascii), x, y, w, align, color, shadow);
 }
 
+void ui_about(bool notice) {
+    static const char *const lines[] = {"Version " PORT_VERSION " - github.com/CursedTolonos",
+                                        "Free fan-made port, not connected with the",
+                                        "owners of Medabots. Use your own ROM."};
+    int count = notice ? 3 : 1, y = notice ? 182 : 4, i;
+
+    ui_shade(0, y, UI_W, count * 17 + 4, RGB(0, 0, 0), 8);
+    for (i = 0; i < count; i++)
+        ui_label(lines[i], 0, y + 2 + i * 17, UI_W, ALIGN_CENTER, i ? INK_LIGHT : INK_YELLOW, RGB(0, 6, 2));
+}
+
 // ---- Without a graphics chip -----------------------------------------------------------------------------------------
 
 void ui_compose(uint16_t *out, bool picture) {

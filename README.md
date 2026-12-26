@@ -1,12 +1,13 @@
-# Medabots: Rokusho Version for New Nintendo 3DS
+# Medabots: Rokusho and Metabee Version for New Nintendo 3DS
 
-A native New 3DS port of the Game Boy Advance game, built from its C decompilation. It is not an emulator.
+A native New 3DS port of the two Game Boy Advance games, built from the C decompilation of Rokusho Version. It is not an
+emulator. One program plays both: it takes the game whose ROM you have, and asks which one to play if you have both.
 The game plays on the top screen; the map and every menu are on the bottom screen and work by touch.
 
 [**Download the latest version**](https://github.com/CursedTolonos/medabots-rokusho-3ds/releases/latest) ·
 [Report a problem](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues)
 
-**You need your own copy of the game.** No ROM, graphics, sound, text or data of the game are included in the source
+**You need your own copy of the game**, one version or both. No ROM, graphics, sound, text or data of the game are included in the source
 or in the downloads. The port reads them from your ROM each time it starts.
 
 | | | |
@@ -22,8 +23,9 @@ or in the downloads. The port reads them from your ROM each time it starts.
 - The top screen is filled: the picture is 1.5 times as large, and while walking you see a little more to both sides than
   on the Game Boy Advance.
 - Fast forward and six save slots. Saves are ordinary 8 KB files, the same as emulators use.
+- Rokusho Version and Metabee Version, each with saves of its own.
 - Trades and Robattles with another player, next to you or over the internet, instead of the link cable (experimental,
-  see below).
+  see below). Rokusho and Metabee players can play with each other.
 - Installs to the HOME Menu (`.cia`) or runs from the Homebrew Launcher (`.3dsx`).
 
 ## Setting it up
@@ -35,15 +37,20 @@ imitates them. Expect fewer pictures a second there, and please [tell how it
 goes](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues), with `speed.txt` from the game's folder.
 
 1. Download the `.zip` from the releases page and copy the folders inside `sd-card` to the root of the SD card.
-2. Put your ROM of **Medabots - Rokusho Version (USA)** into the folder `/3ds/medabots-rokusho/`. The name
-   does not matter as long as it ends in `.gba`. Only the unchanged original works
-   (SHA-1 `c4572428ea97b302f699a3b4eba2a1f0e87c1c9c`).
+2. Put your ROM into the folder `/3ds/medabotsRM/`. The name does not matter as long as it ends in `.gba`. Only
+   the unchanged originals work:
+   - **Medabots - Rokusho Version (USA)**, SHA-1 `c4572428ea97b302f699a3b4eba2a1f0e87c1c9c`
+   - **Medabots - Metabee Version (USA)**, SHA-1 `ca185b65ab50ef89a10c8db00d9cd76626b81610`
+
+   With one of them, that game starts right away. With both in the folder, a screen asks at each start which one to play:
+
+   <img src="docs/screenshots/7-two-games.png" alt="Choosing between Rokusho Version and Metabee Version" width="280">
 3. For sound the console needs `/3ds/dspfirm.cdc`. Most consoles with homebrew have it. If not, the game says so;
    Luma3DS can create it (L + Down + Select, Miscellaneous options, Dump DSP firmware).
 4. Choose how to start it:
-   - **From the HOME Menu** (custom firmware only): open FBI, go to SD, `cias`, `medabots-rokusho.cia` and choose
+   - **From the HOME Menu** (custom firmware only): open FBI, go to SD, `cias`, `medabotsRM.cia` and choose
      Install. The game then has its own icon, and the `.cia` file can be deleted.
-   - **From the Homebrew Launcher**: start `medabots-rokusho.3dsx`. Nothing has to be installed.
+   - **From the Homebrew Launcher**: start `medabotsRM`. Nothing has to be installed.
 
 Both are the same program and use the same folder, so they share the ROM and the saves. Deleting the installed title
 leaves that folder alone.
@@ -52,7 +59,12 @@ leaves that folder alone.
 HOME Menu, also install the new `.cia` with FBI, because copying it does not change the installed game. `speed.txt` in the
 game's folder says which version ran last (from version 1.1 on).
 
-Icon, banner and jingle of the installed title were made for this port (`tools/draw_home_menu.py`).
+**Updating from version 1.2 or older:** the folder was called `/3ds/medabots-rokusho/` then. ROM and saves in it move to
+`/3ds/medabotsRM/` by themselves when the new version starts. A file stays where it is if the new folder already has one of the
+same name. When the new version runs, the old folder can be deleted; the older program in it would not find the ROM any more.
+
+Icon, jingle and the turning 3D logo of the installed title were made for this port (`tools/draw_home_menu.py` and
+`tools/model_banner.py`).
 
 ## Controls
 
@@ -70,15 +82,17 @@ Town Map and Vehicle until you own a map or a vehicle.
 
 ## Saves
 
-The title screen has six save slots: touch one, or use L and R. The files are in `/3ds/medabots-rokusho/`:
-`rokusho.sav` for slot 1, `rokusho-2.sav` to `rokusho-6.sav` for the others. They are ordinary 8 KB save files, the
-same as emulators use, so an existing save can be copied there under one of these names.
+The title screen has six save slots: touch one, or use L and R. The files are in `/3ds/medabotsRM/`:
+`rokusho.sav` for slot 1, `rokusho-2.sav` to `rokusho-6.sav` for the others; Metabee Version has six slots of its own,
+`metabee.sav` to `metabee-6.sav`. They are ordinary 8 KB save files, the same as emulators use, so an existing save can be
+copied there under one of these names.
 
 ## Link play (experimental)
 
 Two consoles with this port can do what two Game Boy Advances did with a link cable: Robattles just for fun, Robattles
-for a Medapart, trading Medaparts and giving Medals. Each console needs its own copy of the game's ROM, and both need the
-same version of this port.
+for a Medapart, trading Medaparts and giving Medals. It does not matter whether the two play the same game or one plays
+Rokusho Version and the other Metabee Version. Each console needs its own copy of its game's ROM, and both need the same
+version of this port.
 
 1. In the game, both players talk to the woman of the Medafighter's Network, who stands in several shops, and choose Yes.
 2. The bottom screen asks where the other player is.
@@ -115,6 +129,10 @@ It has been played on a New 3DS and a New 3DS XL. In the Azahar emulator and in 
 presses went through the whole story, from New Game to the staff roll, and through the side quests; both gave the same
 pictures, sound and saves. Details are in [docs/status.md](docs/status.md).
 
+Metabee Version is new in version 1.3. In the Linux test build, recorded button presses went through its whole story, from New
+Game to the staff roll. On a real console (a New 3DS) only a few minutes of it have been played so far. Please
+[report](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues) anything that looks wrong.
+
 If it feels slow, look at `speed.txt` in the game's folder. It is written after each save and when the game is closed:
 the time that a frame takes (it has to stay below 16.7 ms), how many pictures were left out to keep the pace, and gaps in
 the sound. The numbers do not include fast forward. Please add it when you report a problem.
@@ -122,7 +140,7 @@ the sound. The numbers do not include fast forward. Please add it when you repor
 ## What does not work
 
 - Link play with a Game Boy Advance or an emulator that plays the original game.
-- Other versions of the game (Metabee, Europe, Japan) and patched ROMs.
+- Other versions of the games (Europe, Japan) and patched ROMs.
 - Collecting every Medal has not been tried out.
 
 ## Building
@@ -130,7 +148,7 @@ the sound. The numbers do not include fast forward. Please add it when you repor
 No ROM is needed to build.
 
 - 3DS: `make -C platform/3ds -j` with devkitPro's `3ds-dev` packages. The result is
-  `build/3ds/medabots-rokusho.3dsx`.
+  `build/3ds/medabotsRM.3dsx`.
 - 3DS title for the HOME Menu: `make -C platform/3ds -j cia`. This also needs
   [makerom](https://github.com/3DSGuy/Project_CTR) and [bannertool](https://github.com/carstene1ns/3ds-bannertool);
   if they are not in the search path, add `MAKEROM=... BANNERTOOL=...`.
@@ -150,8 +168,9 @@ sound, saves, bottom screen), `platform/` what differs between the 3DS and the P
 - [Twin Embers](https://github.com/alex61194/twin-embers) and
   [Emerald 3DS](https://github.com/ZallaxDev/emerald-3ds), for the idea of moving maps and menus to the bottom screen.
 - [Meda2 ReCore](https://github.com/jvsdm/Meda2ReCore) by jvsdm, for the idea of fast forward and save slots.
+- [pycgfx](https://github.com/skyfloogle/pycgfx) by skyfloogle, the tool that writes the 3D logo in the HOME Menu's format.
 
-No code or graphics of the last three projects are used. The graphics on the bottom screen are put together from
+No code or graphics of Twin Embers, Emerald 3DS and Meda2 ReCore are used. The graphics on the bottom screen are put together from
 the player's own ROM while the game starts.
 
 This port was made with the help of Claude.

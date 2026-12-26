@@ -155,7 +155,7 @@ static void search(void *buffer, u32 number) {
     u16 node = 0;
 
     // The other nodes of a network get to see a name; it need not be the one from the console's settings.
-    if (R_FAILED(check(udsInit(SHARED_SIZE, "Rokusho"), "start"))) {
+    if (R_FAILED(check(udsInit(SHARED_SIZE, "Medabots"), "start"))) {
         set_state(UNAVAILABLE, number);
         return;
     }

@@ -23,5 +23,10 @@ void screen_skip(void);    // instead of screen_draw: only what the game expects
 void screen_sprites(int count); // the first `count` sprites the game has built are now the ones that are shown
 void screen_refresh(void); // the next screen_draw writes both screens
 void screen_draw(uint16_t *top, uint16_t *bottom, bool *top_changed, bool *bottom_changed);
+// Instead of screen_draw, a screen of the port's own: 240 x GBA_HEIGHT on top, and what `draw` draws on the bottom screen,
+// see ui_update. Returns whether the top screen has been written, which is done if the picture has changed or has to be
+// shown again.
+#define OWN_STRIDE 272
+bool screen_own(const uint16_t *picture, bool changed, void (*draw)(void), uint16_t *top, uint16_t *bottom);
 
 #endif

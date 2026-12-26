@@ -1,4 +1,4 @@
-// Test build (make TEST=1): plays /3ds/medabots-rokusho/test/script.txt as fast as it can, for the number of
+// Test build (make TEST=1): plays /3ds/medabotsRM/test/script.txt as fast as it can, for the number of
 // frames in frames.txt, and leaves the pictures and a log there. It goes through the same frames as the PC test
 // build, so pictures, states and sound can be compared.
 #include <3ds.h>
@@ -9,9 +9,10 @@
 
 #include "../net/internet.h"
 #include "../test/script.h"
+#include "folder.h"
 #include "gpu.h"
 
-#define FOLDER "sdmc:/3ds/medabots-rokusho/test/"
+#define TEST FOLDER "/test/"
 
 static uint16_t *const *sShown;
 static int sFrame, sFrames = 1000;
@@ -22,7 +23,7 @@ void test_link_report(void);
 static void shot(const char *name) {
     char path[128];
     FILE *f;
-    snprintf(path, sizeof(path), FOLDER "%s.raw", name);
+    snprintf(path, sizeof(path), TEST "%s.raw", name);
     f = fopen(path, "wb");
     gpu_finish(sShown);
     if (f) {
@@ -43,12 +44,12 @@ void test_log(const char *format, ...) {
 }
 
 void test_own_code(const char *code) {
-    FILE *f = fopen(FOLDER "own.txt", "w");
+    FILE *f = fopen(TEST "own.txt", "w");
     if (f) {
         fprintf(f, "%s\n", code);
         fclose(f);
     }
-    f = fopen(FOLDER "home.txt", "w");
+    f = fopen(TEST "home.txt", "w");
     if (f) {
         fprintf(f, "%08x\n", net_own_address());
         fclose(f);
@@ -58,7 +59,7 @@ void test_own_code(const char *code) {
 bool test_friend_code(char *code, int size) { // whoever runs the test puts it there
     static char kept[32];
     FILE *f;
-    if (strlen(kept) != PLATFORM_CODE && (f = fopen(FOLDER "friend.txt", "r"))) {
+    if (strlen(kept) != PLATFORM_CODE && (f = fopen(TEST "friend.txt", "r"))) {
         if (fscanf(f, "%31s", kept) != 1)
             kept[0] = 0;
         fclose(f);
@@ -71,7 +72,7 @@ bool test_paced(void) { // at the game's own speed
     static int paced = -1;
     FILE *f;
     if (paced < 0) {
-        f = fopen(FOLDER "paced.txt", "r");
+        f = fopen(TEST "paced.txt", "r");
         paced = f != NULL;
         if (f)
             fclose(f);
@@ -88,14 +89,14 @@ bool test_frame_ends(uint16_t *const shown[2], struct PortInput *input) {
     int state[3];
 
     if (sFrame == 0) {
-        FILE *f = fopen(FOLDER "frames.txt", "r");
+        FILE *f = fopen(TEST "frames.txt", "r");
         if (f) {
             if (fscanf(f, "%d", &sFrames) != 1)
                 sFrames = 1000;
             fclose(f);
         }
-        script_load(FOLDER "script.txt");
-        sLog = fopen(FOLDER "log.txt", "w");
+        script_load(TEST "script.txt");
+        sLog = fopen(TEST "log.txt", "w");
         if (!sLog)
             return false;
         sShown = shown;

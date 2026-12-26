@@ -1,7 +1,8 @@
 // PC test build: runs the game without a window, plays a script of button presses, and writes pictures.
 //
-//   host ROM [-s SAVE] [-k SCRIPT] [-o DIR] [-n FRAMES] [-e EVERY] [-w WAV]
+//   host ROM [-s SAVE] [-k SCRIPT] [-o DIR] [-n FRAMES] [-e EVERY] [-w WAV] [-g OTHER ROM]
 //
+// ROM is that of either game. With -g the player is asked which one to play.
 // The SCRIPT is described in platform/test/script.c.
 // -t 1 prints every change of the game state, -d N draws only every Nth frame.
 // -c OWN,OTHER,PLAYER links two copies, see link.c.
@@ -216,14 +217,29 @@ static void on_fault(int sig, siginfo_t *info, void *context) {
     _exit(3);
 }
 
+static bool load_rom(const char *path) {
+    FILE *f = fopen(path, "rb");
+    size_t n;
+
+    if (!f) {
+        perror(path);
+        return false;
+    }
+    n = fread((void *)GBA_ROM_BASE, 1, GBA_ROM_SIZE, f);
+    fclose(f);
+    if (rom_prepare(n) != ROM_OK) {
+        fprintf(stderr, "not a supported ROM\n");
+        return false;
+    }
+    return true;
+}
+
 int main(int argc, char **argv, char **envp) {
     static char stack[65536];
     struct sigaction sa;
     stack_t ss = {.ss_sp = stack, .ss_size = sizeof(stack)};
-    const char *wav = NULL;
+    const char *wav = NULL, *other = NULL;
     bool art = false;
-    FILE *f;
-    size_t n;
     int i;
 
     (void)envp;
@@ -274,6 +290,9 @@ int main(int argc, char **argv, char **envp) {
         case 'w':
             wav = argv[i + 1];
             break;
+        case 'g':
+            other = argv[i + 1];
+            break;
         }
     }
     sigaltstack(&ss, NULL);
@@ -297,20 +316,17 @@ int main(int argc, char **argv, char **envp) {
         perror("mmap");
         return 1;
     }
-    f = fopen(argv[1], "rb");
-    if (!f) {
-        perror(argv[1]);
+    if (!load_rom(argv[1]))
         return 1;
-    }
-    n = fread((void *)GBA_ROM_BASE, 1, GBA_ROM_SIZE, f);
-    fclose(f);
-    if (rom_prepare(n) != ROM_OK) {
-        fprintf(stderr, "not the supported ROM\n");
-        return 1;
-    }
     if (art) {
         dump_art();
         return 0;
+    }
+    if (other) {
+        enum GameVersion loaded = gGameVersion, chosen = choose_game(loaded);
+        printf("frame %d: game %d of %d\n", sFrame, chosen, loaded);
+        if (chosen == GAME_VERSIONS || (chosen != loaded && !load_rom(other)))
+            return 1;
     }
     save_open(0);
     if (wav && (sWav = fopen(wav, "wb")))
