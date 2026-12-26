@@ -117,8 +117,9 @@ About the internet way:
 While two consoles are linked, fast forward, the HOME Menu and sleep mode are off. If the connection breaks for more than
 five seconds the game says so and goes back to the title screen, as on the Game Boy Advance; what was not saved is lost.
 
-What has been tried so far: a New 3DS and a console in the Azahar emulator, both in one home, played, traded and saved over
-the internet way. Two real consoles, two different homes and **Next to you** on a real console have not been tried yet.
+What has been tried so far, over the internet way: a New 3DS and a New 3DS XL in two homes far apart, and a New 3DS and a
+console in the Azahar emulator in one home. Not tried yet: **Next to you** on real consoles, and Rokusho Version with
+Metabee Version on real consoles.
 Please make a copy of your save first, and
 [tell how it went](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues).
 `log.txt` in the game's folder says how each link went; please add it from both consoles.

@@ -135,7 +135,7 @@ over the internet on both.
   normal speed about one datagram per frame is sent, 2 to 7 of about 4200 frames came late, and the consoles found each
   other in 4 to 16 seconds (four links).
 - With delays of 2, 3, 5 and 8 frames all of it works; with 12 the games lose each other.
-- Not tried: two real consoles.
+- Not tried: local wireless between two real consoles.
 - `log.txt` gets a line when the consoles have found each other and when a link ends, and one with the wireless calls that
   were made and the last error.
 
@@ -155,8 +155,9 @@ frames a second with 2 % loss: 3 frames keep full speed up to about 45 ms one wa
   both), and trades at normal speed with the public servers.
 - A New 3DS and the Azahar emulator on a PC, both in one home network (26 December 2026): Robattle, trading, and saving at
   the end. In one link of ten minutes 9 of 36305 frames waited more than 16 ms for the other console, the longest 66 ms;
-  the New 3DS needed 12.3 of 16.7 ms per frame. Not tried yet: two real consoles, two homes, and local wireless on a real
-  console.
+  the New 3DS needed 12.3 of 16.7 ms per frame.
+- A New 3DS and a New 3DS XL, in two homes far apart (December 2026): works. No measurements from there. Not tried yet:
+  Rokusho Version with Metabee Version on real consoles.
 
 What the other console sends is checked before the game looks anything up with it (`port/src/link_check.c`): Medals, teams,
 parts, names, commands, the menu and the prize gauge. The Game Boy Advance game trusts it all, and a changed game at the
