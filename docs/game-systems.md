@@ -123,7 +123,8 @@ SKILL_LEGS_AIR) * NUM_BATTLEFIELDS]` (`bot_move_delay_add_terrain`, `bot_movemen
 (`BATTLEFIELD_WOODS`, Erika's and Nae's Robattles) two-legged legs add 0, float 6, air / multi-legged / tank / sea
 12 and wheels 18, which is why the guide asks for two-legged legs there.
 
-**Link** (`src/link/`). The serial transfer (`serial.c`, also used by the main loop every frame), link
+**Link** (`src/link/`). The serial transfer (`serial.c`, also used by the main loop every frame; in the port it calls
+`port/src/link.c`), link
 Robattles (mode 0 state 10) and the mode-2 link menu, trade and Medal handshake screens.
 
 **Menus** (`src/menu/`). The field pause menu and the screens it opens: Medawatch, Medabots, Medals,

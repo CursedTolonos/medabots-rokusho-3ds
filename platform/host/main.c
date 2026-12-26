@@ -4,6 +4,7 @@
 //
 // The SCRIPT is described in platform/test/script.c.
 // -t 1 prints every change of the game state, -d N draws only every Nth frame.
+// -c OWN,OTHER,PLAYER links two copies, see link.c.
 // -r PIPE lets another program play, see remote.c. -l 1 checks that the bottom screen is up to date, see live.c.
 #define _GNU_SOURCE
 #include <signal.h>
@@ -19,8 +20,11 @@
 #include "port.h"
 #include "../test/script.h"
 #include "remote.h"
+#include "link.h"
+#include "../net/internet.h"
 #include "live.h"
 
+#include "../../port/src/link.h"
 #include "../../port/src/ui/art.h"
 
 static int sFrame, sLimit = 600, sEvery, sTrace, sLive, sDrawEvery = 1;
@@ -98,7 +102,9 @@ bool platform_frame(bool top_changed, bool bottom_changed, struct PortInput *inp
         remote_frame(sFrame, input, write_screens);
     else
         script_frame(sFrame, input, write_screens);
-    return ++sFrame < sLimit || remote_active();
+    if (!link_pace(link_active()))
+        return false;
+    return (++sFrame < sLimit && !test_link_over()) || remote_active();
 }
 
 int platform_audio_frames(void) { return APU_RATE / 60; }
@@ -260,6 +266,9 @@ int main(int argc, char **argv, char **envp) {
                 return 1;
             }
             break;
+        case 'c':
+            link_option(argv[i + 1]);
+            break;
         case 'w':
             wav = argv[i + 1];
             break;
@@ -305,6 +314,7 @@ int main(int argc, char **argv, char **envp) {
     if (wav && (sWav = fopen(wav, "wb")))
         fseek(sWav, 44, SEEK_SET);
     port_run();
+    internet_exit();
     if (sWav) {
         unsigned h[11] = {0x46464952, 36 + sWavBytes, 0x45564157, 0x20746D66, 16, 0x00020001, APU_RATE, APU_RATE * 4,
                           0x00100004, 0x61746164, sWavBytes};
@@ -314,6 +324,12 @@ int main(int argc, char **argv, char **envp) {
     }
     if (sLive)
         live_report();
+    if (gLinkCounts.sent)
+        printf("link: %u sent, %u lost, %u refused, %u waits\n", gLinkCounts.sent, gLinkCounts.lost, gLinkCounts.refused,
+               gLinkCounts.waits);
+    if (gLinkCounts.frames)
+        printf("link: %u frames at %.1f a second\n", gLinkCounts.frames,
+               gLinkCounts.frames * 1e6 / (gLinkCounts.ended - gLinkCounts.began));
     printf("ran %d frames, sound %08x\n", sFrame, script_sound(NULL, 0));
     return 0;
 }

@@ -5,7 +5,7 @@ CC    := gcc -m32
 
 GAME_SRC := $(shell cd $(ROOT) && find game/src -name '*.c')
 PORT_SRC := $(shell cd $(ROOT) && find port -name '*.c')
-HOST_SRC := platform/host/main.c platform/host/crt.c platform/host/remote.c platform/host/fighter.c platform/host/live.c platform/test/script.c platform/test/give_all.c
+HOST_SRC := platform/host/main.c platform/host/crt.c platform/host/remote.c platform/host/fighter.c platform/host/live.c platform/host/link.c platform/net/internet.c platform/test/script.c platform/test/give_all.c platform/test/link_play.c
 OBJS     := $(patsubst %.c,$(BUILD)/%.o,$(GAME_SRC) $(PORT_SRC) $(HOST_SRC))
 
 COMMON  := -DPORT_GUARD_PAGES -O1 -g -fno-omit-frame-pointer -fno-pic -fno-strict-aliasing -fwrapv -fno-aggressive-loop-optimizations -fno-stack-protector -MMD -MP \
@@ -30,7 +30,7 @@ $(BUILD)/port/%.o: $(ROOT)/port/%.c | $(BUILD)/inc/gnu/stubs-32.h
 	@mkdir -p $(@D)
 	@$(CC) $(COMMON) $(GAMEINC) -std=gnu11 -Wall -Wno-builtin-declaration-mismatch -c $< -o $@
 
-$(BUILD)/platform/test/give_all.o $(BUILD)/platform/host/fighter.o $(BUILD)/platform/host/live.o: GIVE := $(GAMEINC) $(GAMEFLG)
+$(BUILD)/platform/test/give_all.o $(BUILD)/platform/test/link_play.o $(BUILD)/platform/host/fighter.o $(BUILD)/platform/host/live.o: GIVE := $(GAMEINC) $(GAMEFLG)
 $(BUILD)/platform/%.o: $(ROOT)/platform/%.c | $(BUILD)/inc/gnu/stubs-32.h
 	@mkdir -p $(@D)
 	@$(CC) $(COMMON) $(GIVE) -std=gnu11 -Wall -c $< -o $@

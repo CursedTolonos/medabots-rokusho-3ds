@@ -267,6 +267,9 @@ void apu_render(int16_t *out, int frames) {
     bool enabled = IO16(0x84) & 0x80;
     int f, i;
 
+    // Off only during a reset, while the game has no sound work memory: samples must not ask it for more.
+    if (!enabled)
+        memset(sFifo, 0, sizeof(sFifo));
     latch_registers();
     for (f = 0; f < frames; f++) {
         u32 cntL = IO16(0x80), cntH = IO16(0x82), right = cntL >> 8, left = cntL >> 12;

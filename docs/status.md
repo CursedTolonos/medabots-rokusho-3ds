@@ -56,6 +56,52 @@ different Robattles, 15 shops and 8 races have run without a crash. 68 of the re
 together with the story hold all 636, were played back in the emulator as well: 1346 pictures, the game states, sound
 and saves are the same as on the PC. Link play and collecting every Medal were not part of it.
 
+Link play: `port/src/link.c` takes the place of the cable. The GBA games exchanged one packet of 4 bytes per frame, and the
+link menu, trades and Robattles rely on it. A frame here only starts when the other console's packet from three frames
+before is there; datagrams repeat what has not been confirmed. `platform/3ds/link.c` sends them over local wireless
+(UDS), `platform/host/link.c` between two PC copies, with losses and delays on request, and `platform/net/internet.c`
+over the internet on both.
+- Two PC copies: more than 30 Robattles of four saves with random commands. The life of all parts, the Medaforce and the random
+  numbers were the same on both sides at every step, also with 10 % of the datagrams lost and up to 20 ms delay. Nine
+  part trades and six Medal gifts changed exactly what they should, and were still there after saving and starting again.
+- The connection cut, one console reset or closed at ten moments each (menu, trades, Robattle): the other one always
+  shows the error and gets back to the title. An interruption of two seconds is bridged.
+- Two consoles in the Azahar emulator, with a relay between them that can lose packets: searching, cancelling, trades,
+  Medal gifts, both kinds of Robattle with 10 % loss (521 steps, the same on both), a reset and linking again. At
+  normal speed about one datagram per frame is sent, 2 to 7 of about 4200 frames came late, and the consoles found each
+  other in 4 to 16 seconds (four links).
+- With delays of 2, 3, 5 and 8 frames all of it works; with 12 the games lose each other.
+- Not tried: two real consoles.
+- `log.txt` gets a line when the consoles have found each other and when a link ends, and one with the wireless calls that
+  were made and the last error.
+
+Over the internet: each console asks two STUN servers for its outside address and port. A code holds both, the last part of
+the address on the home network and four check bits, 60 bits in all, mixed so that a wrong character is noticed. Both consoles
+send to the other one's address at the same time, which opens the way through most routers. If both have the same outside
+address, they also try each other on the home network, at the ports 47810 to 47813. The console of player 1 then measures how
+long a datagram takes there and back and chooses the delay: 3 frames up to 70 ms, 5 up to 120 ms, else 8. (Measured at 60
+frames a second with 2 % loss: 3 frames keep full speed up to about 45 ms one way, 5 up to 70, 8 up to 110.)
+- Two PC copies, each in a network of its own behind a simulated router: 12 of 14 combinations of routers connect,
+  including both consoles in one home. A router that uses another port for each partner only works if the other side's
+  router is not strict; two that don't fit are told so.
+- Trades, Medal gifts and Robattles over these networks with up to 105 ms one way and up to 5 % loss, and the 40 cut, reset and
+  closed connections from above. Also: connecting 20 seconds later than the other one, cancelling, the same codes a
+  second time, no network, no answer from the servers, Wi-Fi off and on, an address or port that changes.
+- Two consoles in the Azahar emulator with real sockets: a trade, a Medal and both kinds of Robattle (1053 steps, the same on
+  both), and trades at normal speed with the public servers.
+- A New 3DS and the Azahar emulator on a PC, both in one home network (26 December 2026): Robattle, trading, and saving at
+  the end. In one link of ten minutes 9 of 36305 frames waited more than 16 ms for the other console, the longest 66 ms;
+  the New 3DS needed 12.3 of 16.7 ms per frame. Not tried yet: two real consoles, two homes, and local wireless on a real
+  console.
+
+What the other console sends is checked before the game looks anything up with it (`port/src/link_check.c`): Medals, teams,
+parts, names, commands, the menu and the prize gauge. The Game Boy Advance game trusts it all, and a changed game at the
+other end could make it crash. Something impossible ends the link with the game's own error screen. Tried with a PC copy that
+sends wrong values on purpose: 92 linked rounds, and the other copy never crashed or stopped.
+
+The reset with A + B + Start + Select crashed in v1.0 (the sound memory is cleared before the frame that follows); the
+error screen of the link needs the same reset.
+
 - Event flag 29908: script 157 sets it at the start of the last chapter and after the ending. The table ends at 0x5DC
   bytes; on the GBA the write lands in the 32 KiB repeat of the internal memory, in Medal 25's record. `event_flags_with`
   (`map_objects.c`) does the same. The guard behind each memory region of the PC build is 64 KiB wide to catch such writes.

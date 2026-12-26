@@ -17,6 +17,8 @@
 #include "constants/skill_sprites.h"
 #include "constants/sprites.h"
 
+#include "../../../port/src/link.h"
+
 static void link_robattle_draw_partner_name(void);
 static void link_robattle_draw_battlefield_name(void);
 static void link_robattle_draw_frame(void);
@@ -364,6 +366,10 @@ void prize_game_gauge_input(void) {
         pkt = gLinkPackets.recv[gLinkPlayerId ^ 1][1];
         if (!(pkt & 0x8000))
             return;
+        if ((pkt & 0xFF) > 0x60) { // PORT: more than the gauge holds
+            link_refuse();
+            return;
+        }
         play_sound_effect(4);
         gBattleWork.prizePower = pkt;
         gGameWork.endModeStep = 0;
@@ -628,6 +634,7 @@ void link_robattle_exchange_names(void) {
             gBattleWork.linkRecvToggle ^= 1;
             gBattleWork.partnerName[gBattleWork.scratchValue] = packet;
             if (++gBattleWork.scratchValue > 10) {
+                link_clean_name(gBattleWork.partnerName, 12); // PORT
                 gGameWork.stepTimer = 0;
                 gGameSubState++;
             }

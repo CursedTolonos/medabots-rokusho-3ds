@@ -2,6 +2,7 @@
 
 #include "canvas.h"
 #include "home_menu.h"
+#include "link_screen.h"
 #include "screen.h"
 #include "touch.h"
 
@@ -37,6 +38,7 @@ struct Rect touch_command_rect(int i) { return (struct Rect){4 + (i % 3) * 105, 
 struct Rect touch_part_rect(int i) { return (struct Rect){4 + (i & 1) * 157, 107 + (i >> 1) * 65, 155, 61}; }
 struct Rect touch_back_rect(void) { return (struct Rect){20, 73, 96, 22}; }
 struct Rect touch_choice_rect(int i) { return (struct Rect){40 + i * 124, 88, 116, 64}; }
+struct Rect touch_cancel_rect(void) { return (struct Rect){102, 124, 116, 34}; }
 struct Rect touch_vehicle_rect(int i) {
     return i < 4 ? (struct Rect){18, 18 + i * 30, 176, 27} : (struct Rect){212, 6 + 6 * 33, 104, 30};
 }
@@ -54,6 +56,8 @@ bool touch_choice_open(void) { return gGameWork.choiceState == 6 && gGameMode !=
 bool touch_vehicle_menu(void) { return gGameMode == GAME_MODE_FIELD && gGameState == MODE1_STATE_VEHICLE_MENU; }
 bool touch_vehicle_message(void) { return touch_vehicle_menu() && gGameSubState >= 0xB; }
 
+bool touch_link_start(void) { return gGameMode == GAME_MODE_MENU && gGameState == MODE2_STATE_LINK_START; }
+
 // Wings of Wind (field_map_warp_*) and the Silver Locket (field_teleport_*).
 static bool field_in_flight(void) {
     return (gGameSubState >= 0x20 && gGameSubState <= 0x23) || gGameSubState == 0x28 || gGameSubState == 0x29;
@@ -63,6 +67,8 @@ static bool field_in_flight(void) {
 static bool field_place_message(void) { return gGameSubState == 8 || gGameSubState == 9; }
 
 bool touch_field_busy(void) {
+    if (touch_link_start())
+        return true;
     if (gGameMode == GAME_MODE_FIELD)
         return gGameState != MODE1_STATE_FIELD || gFieldWork.script_running || field_in_flight() ||
                field_place_message();
@@ -229,6 +235,25 @@ static void tap_rename(int x, int y) {
         choose(&gMenuWork->medal_list_top, row, DPAD_UP, DPAD_DOWN, A_BUTTON);
 }
 
+static void tap_link_menu(int x, int y) {
+    int row = row_at(y, 0x18, 16, 5);
+    if (gMenuWork->cursor > 4)
+        press(A_BUTTON); // a message is open
+    else if (row >= 0)
+        choose(&gMenuWork->cursor, row, DPAD_UP, DPAD_DOWN, A_BUTTON);
+}
+
+// Details, Decide, Cancel: the window over the list when something is picked for a trade.
+static void tap_trade_choice(int x, int y, int top) {
+    int row = row_at(y, top, 16, 3);
+    if (row >= 0 && x >= 144) {
+        gGameWork.tradeChoice = row;
+        press(A_BUTTON);
+    }
+}
+static void tap_trade_medal(int x, int y) { tap_trade_choice(x, y, 104); }
+static void tap_trade_part(int x, int y) { tap_trade_choice(x, y, 48); }
+
 static void tap_medabots(int x, int y) {
     static const u16 keys[4] = {DPAD_UP, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT};
     int slot, from, dir, best = -1, near = 26 * 26;
@@ -374,6 +399,11 @@ static const struct ScreenTouch {
     {2, MODE2_STATE_SHOP_LIST, 4, ROW(sShopList), tap_shop_list},
     {2, MODE2_STATE_MEDAL_RENAME, 5, ROW(sBackOk), tap_rename},
     {2, MODE2_STATE_NEW_GAME_PROMPT, 0xFF, ROW(sOk), NULL},
+    {2, MODE2_STATE_LINK_MENU, 3, ROW(sOk), tap_link_menu},
+    {2, MODE2_STATE_LINK_HANDSHAKE, 0xFF, ROW(sOk), NULL},
+    {2, MODE2_STATE_LINK_MEDAL_SYNC, 0xFF, ROW(sOk), NULL},
+    {2, MODE2_STATE_MEDAPART_TRADE, 0xFF, ROW(sOk), NULL},
+    {2, MODE2_STATE_MEDAL_TRADE, 0xFF, ROW(sOk), NULL},
     {0, MODE0_STATE_MEDABOTS, 2, ROW(sBots), tap_medabots},
     {0, MODE0_STATE_MEDABOTS, 0x12, ROW(sBuild), tap_build},
     {0, MODE0_STATE_MEDALS, 2, ROW(sMedals), tap_medals},
@@ -383,7 +413,9 @@ static const struct ScreenTouch {
     {0, MODE0_STATE_MEDALS, 0x32, ROW(sRotationEdit), tap_rotation},
     {0, MODE0_STATE_MEDALS, 0x3A, ROW(sSkills), tap_nothing},
     {0, MODE0_STATE_MEDALS, 0x4A, ROW(sHelp), tap_help},
+    {0, MODE0_STATE_MEDALS, 0x61, ROW(sBackOk), tap_trade_medal},
     {0, MODE0_STATE_MEDAPARTS, 4, ROW(sParts), tap_parts},
+    {0, MODE0_STATE_MEDAPARTS, 0x41, ROW(sBackOk), tap_trade_part},
     {0, MODE0_STATE_MEDAPARTS, 0x14, ROW(sPartPage), tap_nothing},
     {0, MODE0_STATE_MEDAPARTS, 0x22, ROW(sHelp), tap_help},
     {0, MODE0_STATE_ROBATTLE, 0x25, ROW(sStatus), tap_status},
@@ -610,7 +642,8 @@ uint16_t touch_update(const struct TouchState *touch, uint16_t buttons) {
         sHeld = 0;
     }
     screen = now;
-    if (touch->down && !down) {
+    buttons = link_screen_input(touch, touch->down && !down, buttons);
+    if (touch->down && !down && !link_screen_open()) {
         switch (screen_layout()) {
         case LAYOUT_MENU:
             tap_menu(touch->x, touch->y);
@@ -641,7 +674,7 @@ uint16_t touch_update(const struct TouchState *touch, uint16_t buttons) {
                 select_slot((gSaveSlot + moves[i].step + SAVE_SLOTS) % SAVE_SLOTS);
     }
     before = buttons;
-    keys = sTap | sHeld;
+    keys = sTap | sHeld | buttons;
     sTap = 0;
     return keys;
 }

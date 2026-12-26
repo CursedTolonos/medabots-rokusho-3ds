@@ -9,6 +9,9 @@
 // ticks the timeout, trade_medal the traded Medal record.
 #include "global.h"
 #include "constants/sprites.h"
+#include "constants/medaparts.h"
+
+#include "../../../port/src/link.h"
 
 static void medapart_trade_init_sprite_tree(u32 side) {
     if (side == 0) {
@@ -350,6 +353,10 @@ void medapart_trade_exchange_parts(void) {
         } else {
             w->partner_part_id = packet1 & 0x7F;
             gMenuWork->partner_part_kind = (packet1 >> 8) & 3;
+        }
+        if (gMenuWork->partner_part_id >= MEDAPART_COUNT) { // PORT
+            link_refuse();
+            return;
         }
         medapart_trade_init_sprite_tree(1);
         medapart_copy_name(gMenuWork->partner_part_id * 4 + gMenuWork->partner_part_kind, 1);
@@ -718,7 +725,7 @@ void medal_trade_transfer(void) {
         u16 cmd = pkt & 0xFF00;
         if (cmd == 0xFF00)
             gLinkPackets.sendData = cmd;
-        if (cmd == 0xFE00) {
+        if (cmd == 0xFE00 && (pkt & 0xFF) < 0x40) { // PORT: not beyond the Medal
             byte_ptr = buf + (pkt & 0xFF);
             value = *byte_ptr;
             gLinkPackets.sendData = value | link_packet_hi(pkt);
@@ -726,6 +733,10 @@ void medal_trade_transfer(void) {
     }
     if (gLinkPackets.recv[0][1] == 0xFF00 && gLinkPackets.recv[1][1] == gLinkPackets.recv[0][1]) {
         if (gMenuWork->partner_chose) {
+            if (!link_medal_fine((const struct MedalData *)buf)) { // PORT
+                link_refuse();
+                return;
+            }
             medal_add_from_buffer(buf);
             medal_trade_show_medal_sprite(buf[1], buf[8]);
         } else

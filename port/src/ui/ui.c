@@ -3,7 +3,9 @@
 
 #include "area_map.h"
 #include "canvas.h"
+#include "../link.h"
 #include "home_menu.h"
+#include "link_screen.h"
 #include "touch.h"
 #include "ui.h"
 
@@ -34,6 +36,86 @@ static void draw_choice(void) {
         draw_label_button(touch_choice_rect(i), i ? "No" : "Yes", gGameWork.choiceCursor == i);
         if (touch_pressed() == i)
             draw_pressed(touch_choice_rect(i));
+    }
+}
+
+static void draw_notice(const char *line1, const char *line2) {
+    ui_shade(0, 0, UI_W, UI_H, RGB(2, 3, 6), 8);
+    ui_window(24, 68, 272, 104);
+    ui_label(line1, 24, 82, 272, ALIGN_CENTER, INK_DARK, -1);
+    ui_label(line2, 24, 100, 272, ALIGN_CENTER, INK_DARK, -1);
+}
+
+static void draw_link_item(int i, const char *label, bool lit) {
+    struct Rect r = link_screen_rect(i);
+    draw_label_button(r, label, lit);
+    if (!link_screen_enabled(i))
+        draw_disabled(r);
+    else if (link_screen_pressed() == i)
+        draw_pressed(r);
+}
+
+// Twelve places in three groups; the empty ones are lines.
+static void draw_code(const char *code, int x, int y) {
+    int i, n = strlen(code);
+    for (i = 0; i < PLATFORM_CODE; i++, x += i % 4 ? 11 : 17) {
+        char letter[2] = {i < n ? code[i] : 0, 0};
+        if (i < n)
+            ui_label(letter, x, y, 11, ALIGN_CENTER, INK_DARK, -1);
+        else
+            ui_fill(x + 2, y + 13, 7, 1, RGB(20, 12, 0));
+    }
+}
+
+static void draw_codes(void) {
+    static const char *const labels[] = {"Back", "Delete", "Connect"};
+    int i;
+
+    ui_pattern(&gArt[ART_WATCH_3], gFrameCounter / 2, gFrameCounter / 2);
+    ui_window(5, 3, 310, 78);
+    ui_label("Your code", 22, 11, 110, ALIGN_LEFT, RGB(20, 12, 0), -1);
+    draw_code(platform_internet_code(), 142, 11);
+    ui_label("Your friend's code", 22, 31, 110, ALIGN_LEFT, RGB(20, 12, 0), -1);
+    draw_code(link_screen_typed(), 142, 31);
+    ui_label(link_screen_message(), 5, 54, 310, ALIGN_CENTER, INK_DARK, -1);
+    if (link_stage() != LINK_STAGE_CODES)
+        return;
+    for (i = 0; i < LINK_CODE_ITEMS; i++) {
+        char key[2] = {i < LINK_KEYS ? PLATFORM_CODE_LETTERS[i] : 0, 0};
+        draw_link_item(i, i < LINK_KEYS ? key : labels[i - LINK_KEYS], link_screen_cursor() == i);
+    }
+}
+
+static void draw_link(void) {
+    static const char *const dots[4] = {"", ".", "..", "..."};
+    const char *more = dots[gFrameCounter / 32 % 4];
+    char text[48];
+
+    switch (link_stage()) {
+    case LINK_STAGE_WAY:
+        ui_shade(0, 0, UI_W, UI_H, RGB(2, 3, 6), 8);
+        ui_window(24, 42, 272, 126);
+        ui_label("Where is the other player?", 24, 51, 272, ALIGN_CENTER, INK_DARK, -1);
+        draw_link_item(0, "Next to you", link_screen_cursor() == 0);
+        draw_link_item(1, "Far away", link_screen_cursor() == 1);
+        draw_link_item(2, "Cancel", link_screen_cursor() == 2);
+        break;
+    case LINK_STAGE_LOOKING:
+        if (link_way() == LINK_NEARBY) {
+            sprintf(text, "Looking for the other player%s", more);
+            draw_notice(text, "They have to connect at the same time.");
+        } else {
+            unsigned time = link_looking();
+            draw_codes();
+            sprintf(text, "Connecting to your friend%s", more);
+            draw_notice(text, time < 20000                 ? "They have to choose Connect as well."
+                              : platform_internet_hard() && time / 6000 % 2 ? "Your router may not allow this."
+                                                           : "No answer yet. Compare both codes.");
+        }
+        draw_link_item(0, "Cancel", false);
+        break;
+    default:
+        break;
     }
 }
 
@@ -137,6 +219,13 @@ static void draw_home(void) {
     char text[32];
     int i;
 
+    if (link_screen_full()) {
+        if (link_stage() == LINK_STAGE_CODES)
+            draw_codes();
+        else
+            draw_link();
+        return;
+    }
     ui_pattern(&gArt[ART_WATCH_3], gFrameCounter / 2, gFrameCounter / 2);
     ui_window(MAP_X, MAP_Y, MAP_W, MAP_H);
     if (vehicles)
@@ -178,6 +267,10 @@ static void draw_home(void) {
     }
     if (touch_choice_open())
         draw_choice();
+    else if (link_screen_open())
+        draw_link();
+    else if (touch_link_start() && link_unavailable())
+        draw_notice("Wireless is off.", "Turn it on in the HOME Menu's settings.");
 }
 
 // ---- Robattle: a Medabot's commands and armor -------------------------------------------------------------

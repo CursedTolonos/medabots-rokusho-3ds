@@ -43,12 +43,13 @@ enum Layout screen_layout(void) {
             return gGameSubState >= 0x20 && gGameSubState <= 0x26 ? LAYOUT_MENU : LAYOUT_BATTLE;
         case MODE0_STATE_ACTION_PHASE:
         case MODE0_STATE_ACTION_SCRIPT:
-        case MODE0_STATE_LINK_ROBATTLE:
             return LAYOUT_BATTLE;
         }
         return LAYOUT_SCENE;
     case GAME_MODE_MENU:
         switch (gGameState) {
+        case MODE2_STATE_LINK_START:
+            return LAYOUT_HOME;
         case MODE2_STATE_GAME_OVER:
         case MODE2_STATE_SCROLL_BANNER:
         case MODE2_STATE_TEXT_SCROLL:

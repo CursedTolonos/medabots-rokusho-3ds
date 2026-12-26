@@ -3,6 +3,8 @@
 // (serial_link_init).
 #include "global.h"
 
+#include "../../../port/src/link.h"
+
 void link_start_init(void) {
     gMenuWork->saved_song = sound_current_song();
     text_window_init(1, 0, 0);
@@ -126,6 +128,19 @@ void multiplayer_battle_sync_update(void) {
     u32 zero;
     struct LinkPackets *link;
 
+    // PORT: another console has to be found first, which takes longer than the game's time limit for the cable.
+    switch (link_search()) {
+    case LINK_SEARCHING:
+        if (!(KEYS_LO(gNewKeys) & B_BUTTON))
+            return;
+        play_sound_effect(5);
+        link_close();
+    case LINK_FAILED:
+        message_next();
+        gMenuWork->step = 1;
+        gGameSubState--;
+        return;
+    }
     if (!(gLinkPackets.status & 0xF00) && !(gFrameCounter & 0xF))
         serial_link_init();
     sio_start_transfers();
@@ -147,6 +162,7 @@ void multiplayer_battle_sync_update(void) {
             gMenuWork->step = 1;
             gGameSubState--;
             link->sendData = zero;
+            link_close(); // PORT
         }
     } else if ((link->status & 3) == 3 && (u16)(link->recv[gLinkPlayerId == 0][1] + 0x100) <= 1) {
         link->sendData = 0xFF01;
@@ -158,6 +174,7 @@ void multiplayer_battle_sync_update(void) {
         gMenuWork->step = 1;
         gGameSubState--;
         gLinkPackets.sendData = 0;
+        link_close(); // PORT
     } else if (gMenuWork->frame > 0x10C) {
         if (gLinkPackets.recv[gLinkPlayerId == 0][1] == 0xFF00)
             gMenuWork->frame = 0;
@@ -171,12 +188,14 @@ void handle_battle_fade_transition(void) {
         message_next();
         gMenuWork->step = 1;
         gGameSubState -= 2;
+        link_close(); // PORT
     } else if (gLinkPackets.status & (1 << gLinkPlayerId)) {
         gGameSubState++;
     } else {
         message_next();
         gMenuWork->step = 1;
         gGameSubState -= 2;
+        link_close(); // PORT
     }
 }
 

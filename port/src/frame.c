@@ -6,6 +6,7 @@
 #include "global.h"
 
 #include "apu.h"
+#include "link.h"
 #include "port.h"
 #include "ppu.h"
 #include "ui/screen.h"
@@ -24,6 +25,11 @@ static struct PortInput sInput;
 static jmp_buf sQuit;
 static int sSaveDelay;
 
+void port_quit(void) {
+    save_store();
+    longjmp(sQuit, 1);
+}
+
 void VBlankIntrWait(void) {
     static int16_t samples[AUDIO_MAX * 2];
     uint16_t *top, *bottom;
@@ -34,11 +40,9 @@ void VBlankIntrWait(void) {
         screen_draw(top, bottom, &top_changed, &bottom_changed);
     else
         screen_skip();
-    if (!platform_frame(top_changed, bottom_changed, &sInput)) {
-        save_store();
-        longjmp(sQuit, 1);
-    }
-    REG_KEYINPUT = ~(sInput.keys | touch_update(&sInput.touch, sInput.keys)) & KEYS_MASK;
+    if (!platform_frame(top_changed, bottom_changed, &sInput))
+        port_quit();
+    REG_KEYINPUT = ~touch_update(&sInput.touch, sInput.keys) & KEYS_MASK;
 
     if (REG_IME && (REG_IE & 1))
         vblank_irq();
@@ -61,6 +65,7 @@ void port_run(void) {
     REG_KEYINPUT = KEYS_MASK;
     if (!setjmp(sQuit))
         AgbMain();
+    link_close();
 }
 
 void port_get_state(int state[3]) {

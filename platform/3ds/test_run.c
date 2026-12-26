@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../net/internet.h"
 #include "../test/script.h"
 
 #define FOLDER "sdmc:/3ds/medabots-rokusho/test/"
@@ -15,6 +16,7 @@ static uint16_t *const *sShown;
 static int sFrame, sFrames = 1000;
 static u64 sBegan, sDrawing, sLongest, sStarted;
 static FILE *sLog;
+void test_link_report(void);
 
 static void shot(const char *name) {
     char path[128];
@@ -33,6 +35,43 @@ void test_log(const char *format, ...) {
     va_start(args, format);
     vfprintf(sLog, format, args);
     va_end(args);
+}
+
+void test_own_code(const char *code) {
+    FILE *f = fopen(FOLDER "own.txt", "w");
+    if (f) {
+        fprintf(f, "%s\n", code);
+        fclose(f);
+    }
+    f = fopen(FOLDER "home.txt", "w");
+    if (f) {
+        fprintf(f, "%08x\n", net_own_address());
+        fclose(f);
+    }
+}
+
+bool test_friend_code(char *code, int size) { // whoever runs the test puts it there
+    static char kept[32];
+    FILE *f;
+    if (strlen(kept) != PLATFORM_CODE && (f = fopen(FOLDER "friend.txt", "r"))) {
+        if (fscanf(f, "%31s", kept) != 1)
+            kept[0] = 0;
+        fclose(f);
+    }
+    snprintf(code, size, "%s", kept);
+    return strlen(kept) == PLATFORM_CODE;
+}
+
+bool test_paced(void) { // at the game's own speed
+    static int paced = -1;
+    FILE *f;
+    if (paced < 0) {
+        f = fopen(FOLDER "paced.txt", "r");
+        paced = f != NULL;
+        if (f)
+            fclose(f);
+    }
+    return paced;
 }
 
 void test_draw_begins(void) { sBegan = svcGetSystemTick(); }
@@ -58,6 +97,8 @@ bool test_frame_ends(uint16_t *const shown[2], struct PortInput *input) {
         sStarted = now;
     } else {
         sDrawing += now - sBegan;
+        if (now - sBegan > SYSCLOCK_ARM11 / 4)
+            fprintf(sLog, "frame %d: took %llu ms\n", sFrame, (now - sBegan) / (SYSCLOCK_ARM11 / 1000));
         if (now - sBegan > sLongest)
             sLongest = now - sBegan;
     }
@@ -66,10 +107,11 @@ bool test_frame_ends(uint16_t *const shown[2], struct PortInput *input) {
         fprintf(sLog, "frame %d: state %d.%d.%d\n", sFrame, state[0], state[1], state[2]);
     memcpy(last, state, sizeof(state));
     script_frame(sFrame, input, shot);
-    if (++sFrame < sFrames)
+    if (++sFrame < sFrames && !test_link_over())
         return true;
     fprintf(sLog, "ran %d frames, sound %08x\n", sFrame, script_sound(NULL, 0));
     fprintf(sLog, "ticks per frame: %llu, drawing %llu, longest %llu\n", (now - sStarted) / sFrame, sDrawing / sFrame, sLongest);
+    test_link_report();
     fclose(sLog);
     return false;
 }

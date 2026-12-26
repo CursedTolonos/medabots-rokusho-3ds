@@ -11,18 +11,22 @@
 #include <unistd.h>
 
 #include "gba_mem.h"
+#include "link.h"
 #include "port.h"
 
 #define FOLDER "sdmc:/3ds/medabots-rokusho"
 #define FAST_FORWARD 4 // times the normal speed
 
-#ifdef TEST_BUILD // plays a script at full speed (test_run.c)
+#ifdef TEST_BUILD // plays a script, at full speed unless there is a file test/paced.txt (test_run.c)
 #define TESTING 1
+bool test_paced(void);
+#define UNPACED (!test_paced())
 void test_draw_begins(void);
 bool test_frame_ends(uint16_t *const shown[2], struct PortInput *input);
 void test_sound(const int16_t *samples, int frames);
 #else
 #define TESTING 0
+#define UNPACED 0
 #define test_draw_begins()
 #define test_frame_ends(shown, input) true
 #define test_sound(samples, frames)
@@ -78,7 +82,7 @@ static void on_refresh(void *arg) {
 static uint16_t *back_buffer(gfxScreen_t screen) { return (uint16_t *)gfxGetFramebuffer(screen, GFX_LEFT, NULL, NULL); }
 
 bool platform_screens(uint16_t **top, uint16_t **bottom) {
-    if (TESTING)
+    if (UNPACED)
         sDrawn = true;
     else if (sFast)
         sDrawn = sLeftOut >= FAST_FORWARD - 1;
@@ -90,7 +94,7 @@ bool platform_screens(uint16_t **top, uint16_t **bottom) {
         return false;
     }
     sLeftOut = 0;
-    while (!TESTING && sRefreshes == sSwapped) // the old buffers are still being shown
+    while (!UNPACED && sRefreshes == sSwapped) // the old buffers are still being shown
         gspWaitForVBlank();
     *top = back_buffer(GFX_TOP);
     *bottom = back_buffer(GFX_BOTTOM);
@@ -128,7 +132,7 @@ static void write_stats(void) {
     FILE *f = sStats.frames ? fopen(FOLDER "/speed.txt", "w") : NULL;
     if (!f)
         return;
-    fprintf(f, "frames: %u\npictures left out: %u\nlate frames: %u\nsound gaps: %u\n", sStats.frames, sStats.left_out,
+    fprintf(f, "version: " VERSION "\nframes: %u\npictures left out: %u\nlate frames: %u\nsound gaps: %u\n", sStats.frames, sStats.left_out,
             sStats.late, sStats.sound_gaps);
     fprintf(f, "work per frame: %.1f ms of 16.7, longest %.1f ms\nsecond core: %s\n",
             sStats.busy / sStats.frames / CPU_TICKS_PER_MSEC, sStats.longest / CPU_TICKS_PER_MSEC, helper_runs() ? "yes" : "no");
@@ -257,7 +261,7 @@ static void queue_samples(const int16_t *samples, int frames) {
 
 int platform_audio_frames(void) {
     int queued;
-    if (!sSamples || sFast || TESTING)
+    if (!sSamples || sFast || UNPACED)
         return APU_RATE / 60;
     // The display and the sound chip run on different clocks: a few samples more or less keep the queue even.
     queued = queued_frames();
@@ -333,7 +337,9 @@ static void read_input(struct PortInput *input) {
     }
     if (hidKeysDown() & KEY_ZL)
         sFastLocked = !sFastLocked;
-    sFast = sFastLocked || (held & KEY_ZR);
+    if (link_wanted()) // two games that run in step cannot go faster
+        sFastLocked = false;
+    sFast = !link_wanted() && (sFastLocked || (held & KEY_ZR));
 }
 
 bool platform_frame(bool top_changed, bool bottom_changed, struct PortInput *input) {
@@ -341,13 +347,30 @@ bool platform_frame(bool top_changed, bool bottom_changed, struct PortInput *inp
         show(GFX_TOP, 400 * 240 * 2);
     if (bottom_changed)
         show(GFX_BOTTOM, 320 * 240 * 2);
-    if (TESTING)
-        return aptMainLoop() && test_frame_ends(sShown, input);
-    wait_for_turn();
+    if (!UNPACED)
+        wait_for_turn();
     if (!aptMainLoop())
         return false;
     sStats.began = svcGetSystemTick();
+    if (TESTING)
+        return test_frame_ends(sShown, input);
     read_input(input);
+    return true;
+}
+
+// Within a frame: the other console's packet is late.
+bool platform_link_wait(void) {
+    static u32 looked;
+    u32 now = platform_milliseconds();
+
+    svcSleepThread(500000);
+    if (now - looked >= 16) {
+        looked = now;
+        if (!aptMainLoop())
+            return false;
+    }
+    if (!UNPACED && (s32)(sRefreshes - sDue) > 0) // this is not lost time that has to be caught up with
+        sDue = sRefreshes;
     return true;
 }
 
@@ -409,10 +432,14 @@ void platform_save_write(int slot, const uint8_t *data, int size) {
 }
 
 void platform_log(const char *format, ...) {
+    static bool begun;
     FILE *f = fopen(FOLDER "/log.txt", "a");
     va_list args;
     if (!f)
         return;
+    if (!begun)
+        fputs("version " VERSION "\n", f);
+    begun = true;
     va_start(args, format);
     vfprintf(f, format, args);
     va_end(args);
@@ -512,6 +539,7 @@ int main(void) {
 
     port_run();
 
+    link_exit();
     slot_file(true);
     write_stats();
     helper_stop();

@@ -32,7 +32,8 @@ static inline void sound_unlock(void) {
 }
 
 void sound_engine_tick(void) {
-    if (gSoundWork->lockCount == 0) {
+    // PORT: no sound work memory yet right after a reset (see sound_mix_tick)
+    if (gSoundWork && gSoundWork->lockCount == 0) {
         sound_lock();
         sound_engine_update();
         sound_unlock();
@@ -557,6 +558,10 @@ void sound_mix_tick(void) {
         sound_mix_run_request(ch);
     }
 
+    // PORT: a reset clears the memory and then waits for a frame before the sound starts again. The GBA reads its BIOS
+    // through the null pointer, which has no effect.
+    if (!gSoundWork)
+        return;
     sound_mix_tick_channel(0);
     sound_mix_tick_channel(1);
 }

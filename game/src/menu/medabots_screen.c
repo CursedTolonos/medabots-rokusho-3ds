@@ -7,6 +7,8 @@
 #include "constants/medaparts.h"
 #include "constants/sprites.h"
 
+#include "../../../port/src/link.h"
+
 // gSpriteEntries work[] indices
 #define MEDABOTS_SPR_ORBIT_ANGLE 0x3 // cursor icons 0-3: angle around the selected slot, 0-0x3F
 
@@ -751,6 +753,10 @@ void team_select_link_exchange_bots(void) {
     }
     if (gBattleWork.scratch == 3)
         if (gBattleWork.scratchAux == 3) {
+            if (!link_team_fine()) { // PORT
+                link_refuse();
+                return;
+            }
             gGameSubState = 58;
             gGameWork.stepTimer = 0;
         }

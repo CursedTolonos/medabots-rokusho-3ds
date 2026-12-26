@@ -54,6 +54,7 @@ struct PortInput {
 
 // Runs the game; returns when the platform asks to quit.
 void port_run(void);
+void port_quit(void) __attribute__((noreturn)); // from inside port_run
 
 // For tests: the game's mode, state and sub-state, and the native address behind a GBA RAM address.
 void port_get_state(int state[3]);
@@ -77,6 +78,39 @@ void platform_audio_submit(const int16_t *samples, int frames);
 // A slot without a file reads as 0xFF, like an unused cartridge.
 void platform_save_read(int slot, uint8_t *data, int size);
 void platform_save_write(int slot, const uint8_t *data, int size);
+// Link play: a connection to one other console with the same port. Datagrams may get lost, doubled or reordered.
+enum LinkWay { LINK_NEARBY, LINK_INTERNET }; // the console's local wireless; or codes, see below
+enum PlatformLink {
+    PLATFORM_LINK_SEARCHING,
+    PLATFORM_LINK_CONNECTED,
+    PLATFORM_LINK_LOST,       // it was connected
+    PLATFORM_LINK_UNAVAILABLE // the console's wireless is off, or there is none
+};
+void platform_link_start(enum LinkWay way); // looks for the other console in the background
+void platform_link_stop(void);
+enum PlatformLink platform_link_state(int *player); // player: 0 or 1, once connected
+void platform_link_send(const void *data, int size);
+int platform_link_receive(void *data, int size); // the size of the next datagram, 0 if there is none
+// The other console is late: rests for a moment. Returns false to quit.
+bool platform_link_wait(void);
+uint32_t platform_milliseconds(void); // since any moment
+// Play over the internet (platform/net/internet.c). Each console has a code that says how to reach it.
+#define PLATFORM_CODE 12
+#define PLATFORM_CODE_LETTERS "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+enum PlatformInternet {
+    PLATFORM_INTERNET_ASKING, // for the own address
+    PLATFORM_INTERNET_READY,  // the code is there
+    PLATFORM_INTERNET_SILENT, // no answer so far, still asking
+    PLATFORM_INTERNET_NONE    // the console is not online
+};
+enum PlatformFriend { PLATFORM_FRIEND_FINE, PLATFORM_FRIEND_WRONG, PLATFORM_FRIEND_OWN };
+void platform_internet_open(void);  // gets the own code in the background and keeps it valid
+void platform_internet_rest(void);  // no code is needed for now; the next one is the same if possible
+void platform_internet_close(void); // and forgets it
+enum PlatformInternet platform_internet_state(void); // to be called every frame while a code is needed
+const char *platform_internet_code(void);            // "" if there is none yet
+bool platform_internet_hard(void); // the router gives each connection another port, so the other side can't find it
+enum PlatformFriend platform_internet_friend(const char *code); // the console that platform_link_start looks for
 void platform_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
 #ifdef __cplusplus

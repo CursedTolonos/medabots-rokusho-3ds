@@ -117,8 +117,9 @@ AccessControlInfo:
     Break: 60
     OutputDebugString: 61
 
-  # What libctru opens for the screens, buttons, sound, files, HOME button and sleep.
+  # What libctru opens for the screens, buttons, sound, files, HOME button and sleep, and for link play.
   ServiceAccessControl:
+    - ac:u
     - APT:U
     - cfg:u
     - dsp::DSP
@@ -127,8 +128,10 @@ AccessControlInfo:
     - hid:USER
     - ir:rst
     - ndm:u
+    - nwm::UDS
     - ptm:u
     - ptm:sysm
+    - soc:U
 
 SystemControlInfo:
   SaveDataSize            : 0KB

@@ -9,6 +9,7 @@ endif
 ROOT   := $(abspath $(CURDIR)/../..)
 BUILD  ?= $(ROOT)/build/3ds$(if $(TEST),-test)
 NAME   := medabots-rokusho
+VERSION := 1.1
 BIN    := $(DEVKITPRO)/devkitARM/bin/arm-none-eabi-
 CC     := $(BIN)gcc
 CTRU   := $(DEVKITPRO)/libctru
@@ -18,9 +19,9 @@ BANNERTOOL ?= bannertool
 
 GAME_SRC := $(shell cd $(ROOT) && find game/src -name '*.c')
 PORT_SRC := $(shell cd $(ROOT) && find port -name '*.c')
-OBJS     := $(patsubst %,$(BUILD)/%.o,$(basename $(GAME_SRC) $(PORT_SRC))) $(BUILD)/main.o $(BUILD)/division.o
+OBJS     := $(patsubst %,$(BUILD)/%.o,$(basename $(GAME_SRC) $(PORT_SRC))) $(BUILD)/main.o $(BUILD)/link.o $(BUILD)/net.o $(BUILD)/platform/net/internet.o $(BUILD)/division.o
 ifneq ($(TEST),)
-OBJS     += $(BUILD)/test_run.o $(BUILD)/platform/test/script.o $(BUILD)/platform/test/give_all.o
+OBJS     += $(BUILD)/test_run.o $(BUILD)/platform/test/script.o $(BUILD)/platform/test/give_all.o $(BUILD)/platform/test/link_play.o
 TESTFLG  := -DTEST_BUILD
 endif
 
@@ -64,13 +65,17 @@ $(BUILD)/port/%.o: $(ROOT)/port/%.c
 	@mkdir -p $(@D)
 	@$(CC) $(SHARED) -O2 -Wall -Wno-builtin-declaration-mismatch -c $< -o $@
 
+$(BUILD)/platform/net/%.o: $(ROOT)/platform/net/%.c
+	@mkdir -p $(@D)
+	@$(CC) $(COMMON) -std=gnu11 -O2 -Wall -Wextra -D__3DS__ -I$(CTRU)/include -I$(ROOT)/port/include -c $< -o $@
+
 $(BUILD)/platform/test/%.o: $(ROOT)/platform/test/%.c
 	@mkdir -p $(@D)
 	@$(CC) $(SHARED) -O1 -funsigned-char -Wall -Wno-builtin-declaration-mismatch -c $< -o $@
 
 $(BUILD)/%.o: %.c
 	@mkdir -p $(@D)
-	@$(CC) $(COMMON) $(TESTFLG) -std=gnu11 -O2 -Wall -Wextra -D__3DS__ -I$(CTRU)/include -I$(ROOT)/port/include -c $< -o $@
+	@$(CC) $(COMMON) $(TESTFLG) -DVERSION='"$(VERSION)"' -std=gnu11 -O2 -Wall -Wextra -D__3DS__ -I$(CTRU)/include -I$(ROOT)/port/include -c $< -o $@
 
 $(BUILD)/division.o: division.s
 	@mkdir -p $(@D)

@@ -164,7 +164,8 @@ void link_menu_fade_in(void) {
 }
 
 void handle_battle_menu_selection(void) {
-    if ((gLinkPackets.recv[gLinkPlayerId == 0][1] & 0xFF00) == 0xEF00) {
+    if ((gLinkPackets.recv[gLinkPlayerId == 0][1] & 0xFF00) == 0xEF00 &&
+        (gLinkPackets.recv[gLinkPlayerId == 0][1] & 0xFF) <= 4) { // PORT: the menu has 5 entries
         gMenuWork->cursor = gLinkPackets.recv[gLinkPlayerId == 0][1];
         gMenuWork->partner_chose = 1;
         gGameSubState++;
@@ -220,7 +221,7 @@ void link_menu_sync_choice(void) {
     if (menu->partner_chose != 0) {
         gLinkPackets.sendData = 0xFE0F;
     } else if (gLinkPlayerId != 0) {
-        if ((gLinkPackets.recv[0][1] & 0xFF00) == 0xEF00) {
+        if ((gLinkPackets.recv[0][1] & 0xFF00) == 0xEF00 && (gLinkPackets.recv[0][1] & 0xFF) <= 4) { // PORT
             menu->cursor = gLinkPackets.recv[0][1];
             gMenuWork->partner_chose = 1;
         } else if (gLinkPackets.recv[0][1] == 0xFE0F) {

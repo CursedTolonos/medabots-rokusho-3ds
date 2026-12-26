@@ -13,6 +13,7 @@
 //   FRAME battle ID                    start a battle
 //   FRAME win battles                  every Robattle from here on is won after its first action
 //   FRAME script HEX HEX ...           run map script commands
+//   FRAME link PLAN                    play linked with another console, see link_play.c
 //   FRAME area ID X Y                  go to an area (-1 -1 = its middle, -2 N = beside water)
 #include "script.h"
 
@@ -28,6 +29,8 @@ void test_start_battle(int id);
 void test_run_script(const unsigned char *bytes, int count);
 void test_enter_area(int area, int x, int y);
 void test_mark(char *text, int size);
+void test_link_plan(const char *plan);
+int test_link_frame(void);
 
 struct Event {
     int frame, kind, keys, x, y, length; // kind 11: x = every, y = how often
@@ -147,6 +150,9 @@ bool script_load(const char *path) {
         } else if (!strcmp(kind, "battle")) {
             e->kind = 7;
             e->keys = atoi(arg);
+        } else if (!strcmp(kind, "link")) {
+            e->kind = 13;
+            snprintf(e->name, sizeof(e->name), "%s", arg);
         } else if (!strcmp(kind, "script")) {
             char *p = strstr(line, "script") + 6;
             e->kind = 8;
@@ -175,9 +181,12 @@ void script_frame(int frame, struct PortInput *input, void (*shot)(const char *n
     input->touch.down = false;
     if (sRecord.runs && frame >= sRecord.start && sRecord.at < sRecord.count)
         play_record(input);
+    input->keys |= test_link_frame();
     for (i = 0; i < sEventCount; i++) {
         struct Event *e = &sEvents[i];
-        if (e->kind >= 11 && frame >= e->frame && (frame - e->frame) % e->x == 0 && (frame - e->frame) / e->x < e->y) {
+        if (e->kind == 13 && frame == e->frame)
+            test_link_plan(e->name);
+        if ((e->kind == 11 || e->kind == 12) && frame >= e->frame && (frame - e->frame) % e->x == 0 && (frame - e->frame) / e->x < e->y) {
             char text[128];
             if (e->kind == 11) {
                 snprintf(text, sizeof(text), "f%07d", frame);

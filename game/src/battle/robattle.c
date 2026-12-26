@@ -9,6 +9,8 @@
 #include "constants/skill_sprites.h"
 #include "constants/sprites.h"
 
+#include "../../../port/src/link.h"
+
 // Game state 7 = Robattle (gMenuBattleModeStates[7]); sub-states in gRobattleHandlers.
 void robattle_update(void) {
     u32 fill;
@@ -1150,6 +1152,10 @@ void robattle_link_exchange_commands(void) {
     if (gBattleWork.scratchAux != 3) {
         packet = gLinkPackets.recv[gLinkPlayerId ^ 1][1];
         if ((packet & 0x8000) && ((u16)(packet & 0x100) >> 8) != gBattleWork.linkRecvToggle) {
+            if (!link_command_fine(packet & 0xFF)) { // PORT
+                link_refuse();
+                return;
+            }
             gBattleWork.linkRecvToggle ^= 1;
             gBattleBots[gBattleWork.scratchAux + 3].chosenAction = packet;
             gBattleWork.scratchAux++;
@@ -1201,6 +1207,10 @@ void robattle_link_exchange_bot_command(void) {
     } else {
         packet = gLinkPackets.recv[gLinkPlayerId ^ 1][1];
         if (packet & 0x8000) {
+            if (!link_command_fine(packet & 0xFF)) { // PORT
+                link_refuse();
+                return;
+            }
             gBattleBots[gBattleWork.actor].chosenAction = packet;
         next:
             gGameSubState++;

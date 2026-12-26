@@ -67,6 +67,13 @@ void AgbMain(void) {
                 gGameState = MODE0_STATE_LINK_ROBATTLE;
                 gGameSubState = 16;
             }
+            // PORT: the link menu and the trades do not look for a lost link themselves and would wait forever.
+            if (gLinkPackets.linkLost && !(gGameMode == GAME_MODE_MENU_BATTLE &&
+                                           gGameState == MODE0_STATE_LINK_ROBATTLE && gGameSubState >> 4 == 1)) {
+                gGameMode = GAME_MODE_MENU_BATTLE;
+                gGameState = MODE0_STATE_LINK_ROBATTLE;
+                gGameSubState = 16;
+            }
         }
         gGameModeHandlers[gGameMode]();
         build_sprite_oam();
