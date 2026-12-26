@@ -7,8 +7,9 @@
 #include "screen.h"
 
 #define UI_MENU_H 213
-// The game's 240x160 picture for LAYOUT_MENU: lines [from, to) of its enlarged version. Goes before ui_draw.
-void ui_enlarge(const uint16_t *picture, int stride, int from, int to);
-void ui_draw(enum Layout layout);
+// Brings the bottom screen's layer up to date (canvas.h). all = it has to be drawn anew.
+void ui_draw(enum Layout layout, bool all);
+// Without a graphics chip: the game's 240x160 picture for LAYOUT_MENU, lines [from, to) of its enlarged version.
+void ui_enlarge(const uint16_t *picture, int stride, uint16_t *out, int from, int to);
 
 #endif

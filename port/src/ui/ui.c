@@ -150,6 +150,8 @@ static int clamp(int v, int low, int high) { return v < low ? low : v > high ? h
 static void draw_marker(int x, int y, int color) {
     static const u8 shape[9] = {0x0, 0x7C, 0xFE, 0xFE, 0x7C, 0x38, 0x38, 0x10, 0};
     int i, j;
+    if (!ui_step(x - 4, y - 9, 10, 10, color))
+        return;
     for (j = -1; j < 9; j++)
         for (i = -1; i < 9; i++) {
             int in = j >= 0 && i >= 0 && i < 8 && (shape[j] >> (7 - i)) & 1, near = 0, a, b;
@@ -158,11 +160,12 @@ static void draw_marker(int x, int y, int color) {
                     if (j + a >= 0 && j + a < 9 && i + b >= 0 && i + b < 8 && (shape[j + a] >> (7 - i - b)) & 1)
                         near = 1;
             if (in || near)
-                ui_fill(x - 3 + i, y - 8 + j, 1, 1, in ? color : RGB(31, 31, 31));
+                ui_dot(x - 3 + i, y - 8 + j, in ? color : RGB(31, 31, 31));
         }
 }
 
 static int sMapArea = -1; // the area gAreaMap shows
+static int sMapVersion;
 
 // The area number changes before the area's graphics are there: for one frame in a scene that moves the player (map
 // script commands 0x0B and 0x0C), longer in the other cases. Walking (sub-state 5) and arriving by air (0x23) or with
@@ -176,7 +179,7 @@ static bool area_loaded(void) {
 static void draw_area_map(int x, int y, int w, int h) {
     static int px, py;
     bool here = sMapArea == gFieldWork.area_id;
-    int left, top, i, j;
+    int left, top;
 
     if (here) { // else the player's position is already one in the next area
         px = gFieldWork.player_x / 2;
@@ -185,11 +188,7 @@ static void draw_area_map(int x, int y, int w, int h) {
     left = gAreaMapW <= w ? (gAreaMapW - w) / 2 : clamp(px - w / 2, 0, gAreaMapW - w);
     top = gAreaMapH <= h ? (gAreaMapH - h) / 2 : clamp(py - h / 2, 0, gAreaMapH - h);
 
-    ui_fill(x, y, w, h, 0);
-    for (j = 0; j < h; j++)
-        for (i = 0; i < w; i++)
-            if (top + j >= 0 && top + j < gAreaMapH && left + i >= 0 && left + i < gAreaMapW)
-                gUi[(y + j) * UI_W + x + i] = gAreaMap[(top + j) * AREA_MAP_SIZE + left + i];
+    ui_picture(gAreaMap, AREA_MAP_SIZE, gAreaMapW, gAreaMapH, left, top, x, y, w, h, sMapVersion);
     if (here)
         draw_marker(x + px - left, y + py - top, RGB(31, 6, 3));
 }
@@ -215,7 +214,7 @@ static void draw_vehicles(void) {
 }
 
 static void draw_home(void) {
-    bool vehicles = touch_vehicle_menu(), busy = touch_field_busy() || touch_choice_open();
+    bool vehicles = touch_vehicle_menu(), busy = touch_field_busy() || touch_choice_shown();
     char text[32];
     int i;
 
@@ -265,7 +264,7 @@ static void draw_home(void) {
         else if (!vehicles && touch_pressed() == i)
             draw_pressed(r);
     }
-    if (touch_choice_open())
+    if (touch_choice_shown())
         draw_choice();
     else if (link_screen_open())
         draw_link();
@@ -274,17 +273,6 @@ static void draw_home(void) {
 }
 
 // ---- Robattle: a Medabot's commands and armor -------------------------------------------------------------
-
-static void draw_command_icon(int command, int x, int y) { // twice the size
-    const struct Sheet *s = &gArt[ART_COMMANDS];
-    int i, j;
-    for (j = 0; j < 32; j++)
-        for (i = 0; i < 32; i++) {
-            int c = s->px[j * s->w + command * 32 + i];
-            if (c != ART_CLEAR)
-                ui_fill(x + i * 2, y + j * 2, 2, 2, c);
-        }
-}
 
 static void draw_gauge(int x, int y, int w, int value, int max, int color) {
     int fill = max ? (w - 2) * value / max : 0;
@@ -303,7 +291,7 @@ static void draw_commands(bool enabled) {
         int c = gCommandOrder[i];
         bool lit = enabled && gBattleWork.ringSlot == c;
         draw_button(r, lit);
-        draw_command_icon(c, r.x + 19, r.y - 11);
+        ui_sheet_double(&gArt[ART_COMMANDS], c * 32, 0, 32, 32, r.x + 19, r.y - 11);
         ui_label(commands[c], r.x, r.y + 36, r.w, ALIGN_CENTER, button_ink(lit), button_shadow(lit));
         if (!enabled || (c == 5 && gGameWork.skipBotSetup == 1))
             draw_disabled(r);
@@ -363,7 +351,7 @@ static void draw_choices(const struct BattleBot *bot, bool medaforce) {
 
 // The Medabot of the team whose life is shown: the one that gets a command, and while the Robattle goes on the one that
 // acts or is hit in the close-up, or whose armor, Medaforce or head uses have just changed.
-static int shown_bot(void) {
+static int choose_bot(void) {
     static struct Shape {
         u8 armor[4], medaforce, uses;
     } last[TEAM];
@@ -402,9 +390,11 @@ static int shown_bot(void) {
     return shown = next;
 }
 
+static int sShownBot;
+
 static void draw_battle(void) {
     static const char *const parts[4] = {"Head", "R. Arm", "L. Arm", "Legs"};
-    const struct BattleBot *bot = &gBattleBots[shown_bot()];
+    const struct BattleBot *bot = &gBattleBots[sShownBot];
     enum BattlePanel panel = touch_battle_panel();
     char text[32];
     int i;
@@ -434,7 +424,7 @@ static void draw_battle(void) {
         draw_choices(bot, panel == PANEL_MEDAFORCE);
     else
         draw_commands(panel == PANEL_COMMANDS);
-    if (touch_choice_open())
+    if (touch_choice_shown())
         draw_choice();
 }
 
@@ -467,7 +457,7 @@ static void draw_scene(void) {
     int count = touch_buttons(&buttons), i;
 
     ui_pattern(&gArt[ART_WATCH_3], gFrameCounter / 2, gFrameCounter / 2);
-    if (touch_choice_open()) {
+    if (touch_choice_shown()) {
         draw_choice();
         return;
     }
@@ -489,7 +479,7 @@ static inline u32 mix3(u32 a, u32 b, u32 of_a) { // of_a / 32 of colour a
 }
 
 // 240x160 to 320x213: each 3 pixels become 4, the ones that straddle two source pixels mix them.
-void ui_enlarge(const uint16_t *picture, int stride, int from, int to) {
+void ui_enlarge(const uint16_t *picture, int stride, uint16_t *lines, int from, int to) {
     u16 rows[2][UI_W];
     int y, x, have = -1;
 
@@ -498,7 +488,7 @@ void ui_enlarge(const uint16_t *picture, int stride, int from, int to) {
         static const u8 share[4] = {32, 11, 21, 32}; // of the first of the two source lines
         int first = src, phase = y & 3;
         const u16 *a = rows[0], *b = rows[1];
-        u16 *out = gUi + y * UI_W;
+        u16 *out = lines + y * UI_W;
 
         if (first != have) {
             for (i = 0; i < 2; i++) {
@@ -525,36 +515,32 @@ static void draw_menu(void) {
     ui_fill(0, UI_MENU_H, UI_W, UI_H - UI_MENU_H, RGB(1, 4, 9));
     for (i = 0; i < count; i++) {
         struct Rect r = touch_strip_rect(i, count);
-        bool lit = touch_choice_open() ? gGameWork.choiceCursor == i : buttons[i].key == A_BUTTON;
+        bool lit = touch_choice_shown() ? gGameWork.choiceCursor == i : buttons[i].key == A_BUTTON;
         draw_label_button(r, buttons[i].label, lit);
         if (touch_pressed() == i)
             draw_pressed(r);
     }
 }
 
-void ui_draw(enum Layout layout) {
-    static int loaded;
+void ui_draw(enum Layout layout, bool all) {
+    static void (*const draw[])(void) = {
+        [LAYOUT_SCENE] = draw_scene,
+        [LAYOUT_HOME] = draw_home,
+        [LAYOUT_BATTLE] = draw_battle,
+        [LAYOUT_MENU] = draw_menu,
+    };
+    static bool loaded;
 
     if (!loaded) {
         art_load();
-        loaded = 1;
+        loaded = all = true;
     }
     if (sMapArea != gFieldWork.area_id && area_loaded()) {
         sMapArea = gFieldWork.area_id;
         area_map_build();
+        sMapVersion++;
     }
-    switch (layout) {
-    case LAYOUT_MENU:
-        draw_menu();
-        break;
-    case LAYOUT_HOME:
-        draw_home();
-        break;
-    case LAYOUT_BATTLE:
-        draw_battle();
-        break;
-    case LAYOUT_SCENE:
-        draw_scene();
-        break;
-    }
+    if (layout == LAYOUT_BATTLE)
+        sShownBot = choose_bot();
+    ui_update(draw[layout], all);
 }

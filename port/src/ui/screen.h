@@ -20,6 +20,7 @@ enum Layout screen_layout(void);
 // Draws the frame the game has finished. The buffers are RGB565 in the 3DS's order, columns from the bottom up;
 // only the ones reported as changed have been written.
 void screen_skip(void);    // instead of screen_draw: only what the game expects to happen while a picture is sent
+void screen_sprites(int count); // the first `count` sprites the game has built are now the ones that are shown
 void screen_refresh(void); // the next screen_draw writes both screens
 void screen_draw(uint16_t *top, uint16_t *bottom, bool *top_changed, bool *bottom_changed);
 

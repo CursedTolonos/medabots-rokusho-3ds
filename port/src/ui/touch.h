@@ -40,6 +40,7 @@ int touch_pressed(void);               // number of the pressed button of the cu
 
 bool touch_save_slots(void);     // the title screen, where the save slot is chosen
 bool touch_choice_open(void);    // a Yes / No question waits for an answer
+bool touch_choice_shown(void);   // that, or it has just been answered and the game still closes it
 bool touch_vehicle_menu(void);   // the Vehicle menu is open
 bool touch_vehicle_message(void); // and says why a vehicle can't be used
 bool touch_link_start(void);     // the talk before two consoles are linked

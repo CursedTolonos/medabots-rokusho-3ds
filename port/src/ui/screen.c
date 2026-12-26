@@ -6,6 +6,7 @@
 #include "port.h"
 #include "ppu.h"
 #include "screen.h"
+#include "speed.h"
 #include "touch.h"
 #include "ui.h"
 
@@ -72,9 +73,26 @@ static bool field_hidden(void) {
 extern u8 gOamOwners[128]; // engine/oam.c: the sprite entry behind each OAM entry
 static u8 sHideSprites[128];
 
-static void render(void) {
-    struct PpuView view = {.out = sView, .stride = VIEW_STRIDE, .width = GBA_WIDTH};
+// The game's own menu of a Robattle: the command ring, the part list and their texts, which are on the bottom screen.
+static bool battle_menu(void) {
+    return screen_layout() == LAYOUT_BATTLE && gGameState == MODE0_STATE_ROBATTLE && gGameSubState >= 4 && gGameSubState < 0x40;
+}
+
+// A picture is drawn after the game has built the sprites of the next one, so which ones are to be hidden is settled
+// here, when they are copied to where the picture takes them from.
+void screen_sprites(int count) {
+    bool battle = battle_menu(), vehicles = touch_vehicle_menu();
     int i;
+
+    for (i = 0; i < 128; i++) {
+        int owner = i < count ? gOamOwners[i] : 0xFF;
+        sHideSprites[i] = (battle && (owner < 9 || (owner > 9 && owner < 70))) ||
+                          (vehicles && ((owner >= 0x20 && owner <= 0x23) || owner == 0x7F)); // the list's icons and cursor
+    }
+}
+
+static void render(void) {
+    struct PpuView view = {.out = sView, .stride = VIEW_STRIDE, .width = GBA_WIDTH, .hide_sprites = sHideSprites};
 
     if (sLayout == LAYOUT_HOME && (REG_DISPCNT & 7) == 0) {
         int map = gFieldWork.bg_map_width * 8, scroll = *(vu16 *)(REG_BASE + 0x14) & 0x1FF;
@@ -91,23 +109,12 @@ static void render(void) {
         if (touch_vehicle_message())
             view.text_from = 100; // the message is below the list
         else
-            view.hide |= 0x100; // the list itself, and its icons and cursor
-        for (i = 0; i < 128; i++)
-            sHideSprites[i] = (gOamOwners[i] >= 0x20 && gOamOwners[i] <= 0x23) || gOamOwners[i] == 0x7F;
-        view.hide_sprites = sHideSprites;
+            view.hide |= 0x100; // the list itself
     }
-    if (sLayout == LAYOUT_BATTLE && touch_battle_commands()) {
-        // The command ring, the part list and their texts are on the bottom screen.
-        if (gGameSubState < 0x20) // after that BG0 has the message of the Aim command
-            view.hide |= 0x300;
-        for (i = 0; i < 128; i++) {
-            int owner = gOamOwners[i];
-            sHideSprites[i] = owner < 9 || (owner > 9 && owner < 70);
-        }
-        view.hide_sprites = sHideSprites;
-    }
+    if (sLayout == LAYOUT_BATTLE && battle_menu() && (gGameSubState < 0x28 || gGameSubState >= 0x30))
+        view.hide |= 0x300; // in between BG0 has the message of the Aim command
     sViewWidth = view.width;
-    ppu_render(&view, 1);
+    TIMED(SPEED_PICTURE, ppu_render(&view, 1));
 }
 
 // ---- Output -----------------------------------------------------------------------------------------------
@@ -119,10 +126,16 @@ static inline u32 rgb565_2(u32 c) { // two pixels at once
 }
 static inline u32 half(u32 a, u32 b) { return (a & b) + (((a ^ b) & 0xF7DEF7DE) >> 1); }
 
+static struct PortTop sTop; // for a graphics chip
+
 // Two source pixels become three, in both directions.
 static void show_top(const u16 *view, int width, u16 *top) {
     int columns = width * 3 / 2, left = (TOP_W - columns) / 2, x, y;
 
+    if (!top) {
+        sTop = (struct PortTop){view, VIEW_STRIDE, width};
+        return;
+    }
     if (left > 0) {
         memset(top, 0, left * TOP_H * 2);
         memset(top + (left + columns) * TOP_H, 0, (TOP_W - left - columns) * TOP_H * 2);
@@ -151,11 +164,13 @@ static void show_top(const u16 *view, int width, u16 *top) {
     }
 }
 
+static u16 sBottom[UI_W * UI_H]; // put together without a graphics chip
+
 static void show_bottom(u16 *bottom, int from, int to) { // columns [from, to)
     int x, y;
 
     for (x = from; x < to; x++) {
-        const u16 *p = gUi + x;
+        const u16 *p = sBottom + x;
         u16 *out = bottom + x * UI_H + UI_H - 1;
         for (y = 0; y < UI_H; y++, p += UI_W)
             *out-- = rgb565(*p);
@@ -188,47 +203,58 @@ static bool show_kept(u16 *top) {
     for (i = 2; i < KEPT + 2; i++) {
         int n = (sKeptNext - 1 - i % KEPT + 2 * KEPT) % KEPT;
         if (sKept[n].width && !one_color(sKept[n].px, sKept[n].width)) {
-            show_top(sKept[n].px, sKept[n].width, top);
+            TIMED(SPEED_ENLARGE, show_top(sKept[n].px, sKept[n].width, top));
             return true;
         }
     }
     return false;
 }
 
-static bool sRefresh;
+static bool sRefresh, sSkipped;
 static u16 *sBottomOut;
 
 void screen_refresh(void) { sRefresh = true; }
-void screen_skip(void) { ppu_render(NULL, 0); }
+void screen_skip(void) {
+    ppu_render(NULL, 0);
+    sSkipped = true;
+}
+
+static void draw_layer(void) { TIMED(SPEED_BOTTOM, ui_draw(sLayout, sRefresh)); }
 
 static void draw_bottom(void) {
-    ui_draw(sLayout);
-    show_bottom(sBottomOut, 0, UI_W);
+    draw_layer();
+    ui_compose(sBottom, false);
+    TIMED(SPEED_BOTTOM_COPY, show_bottom(sBottomOut, 0, UI_W));
 }
 
 // A menu needs the game's picture first, so here each step is shared between the processor cores.
-static void enlarge_upper(void) { ui_enlarge(sView, VIEW_STRIDE, 0, UI_MENU_H / 2); }
-static void show_left(void) { show_bottom(sBottomOut, 0, UI_W / 2); }
+static void enlarge_upper(void) { TIMED(SPEED_MENU_ENLARGE, ui_enlarge(sView, VIEW_STRIDE, sBottom, 0, UI_MENU_H / 2)); }
+static void show_left(void) { TIMED(SPEED_BOTTOM_COPY, show_bottom(sBottomOut, 0, UI_W / 2)); }
 
 static void draw_menu_bottom(void) {
     platform_run(enlarge_upper);
-    ui_enlarge(sView, VIEW_STRIDE, UI_MENU_H / 2, UI_MENU_H);
+    TIMED(SPEED_MENU_ENLARGE, ui_enlarge(sView, VIEW_STRIDE, sBottom, UI_MENU_H / 2, UI_MENU_H));
     platform_wait();
-    ui_draw(sLayout);
+    draw_layer();
+    ui_compose(sBottom, true);
     platform_run(show_left);
-    show_bottom(sBottomOut, UI_W / 2, UI_W);
+    TIMED(SPEED_BOTTOM_COPY, show_bottom(sBottomOut, UI_W / 2, UI_W));
     platform_wait();
 }
 
 void screen_draw(uint16_t *top, uint16_t *bottom, bool *top_changed, bool *bottom_changed) {
     enum Layout before = sLayout;
     static bool hidden, odd;
-    bool entered;
+    bool entered, chip = !bottom; // a graphics chip puts the screens together
 
     sLayout = screen_layout();
     entered = sLayout != before;
-    *bottom_changed = entered || sRefresh || sLayout == LAYOUT_MENU || (odd = !odd) || touch_changed();
+    // The pattern moves every other frame.
+    *bottom_changed = entered || sRefresh || sLayout == LAYOUT_MENU || (odd = !odd) || touch_changed() || (chip && sSkipped);
+    sSkipped = false;
     sBottomOut = bottom;
+    gUiBottom.picture = sLayout == LAYOUT_MENU ? sView : NULL;
+    gUiBottom.stride = VIEW_STRIDE;
 
     *top_changed = false;
     if (sLayout == LAYOUT_MENU) {
@@ -237,15 +263,18 @@ void screen_draw(uint16_t *top, uint16_t *bottom, bool *top_changed, bool *botto
         if (sRefresh || (entered && !hidden && before != LAYOUT_MENU))
             *top_changed = show_kept(top);
         hidden = false;
-        draw_menu_bottom();
+        if (chip)
+            draw_layer();
+        else
+            draw_menu_bottom();
     } else {
         // Here the bottom screen does not depend on the game's picture, so both can be drawn at the same time.
         if (*bottom_changed)
-            platform_run(draw_bottom);
+            platform_run(chip ? draw_layer : draw_bottom);
         render();
         if (!(hidden = field_hidden()) || sRefresh) {
             if (!hidden) {
-                show_top(sView, sViewWidth, top);
+                TIMED(SPEED_ENLARGE, show_top(sView, sViewWidth, top));
                 keep_picture();
                 *top_changed = true;
             } else {
@@ -255,5 +284,7 @@ void screen_draw(uint16_t *top, uint16_t *bottom, bool *top_changed, bool *botto
         if (*bottom_changed)
             platform_wait();
     }
+    if (chip)
+        platform_compose(*top_changed ? &sTop : NULL, *bottom_changed ? &gUiBottom : NULL);
     sRefresh = false;
 }

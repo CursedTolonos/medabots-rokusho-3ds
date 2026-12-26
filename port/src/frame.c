@@ -9,6 +9,7 @@
 #include "link.h"
 #include "port.h"
 #include "ppu.h"
+#include "speed.h"
 #include "ui/screen.h"
 #include "ui/touch.h"
 
@@ -35,6 +36,12 @@ void VBlankIntrWait(void) {
     uint16_t *top, *bottom;
     bool top_changed = false, bottom_changed = false;
     int frames;
+#ifdef SPEED_TEST
+    static uint64_t left;
+
+    speed_add(SPEED_GAME, left ? left : speed_now());
+    speed_scene(screen_layout());
+#endif
 
     if (platform_screens(&top, &bottom))
         screen_draw(top, bottom, &top_changed, &bottom_changed);
@@ -45,12 +52,12 @@ void VBlankIntrWait(void) {
     REG_KEYINPUT = ~touch_update(&sInput.touch, sInput.keys) & KEYS_MASK;
 
     if (REG_IME && (REG_IE & 1))
-        vblank_irq();
+        TIMED(SPEED_MUSIC, vblank_irq());
 
     frames = platform_audio_frames();
     if (frames > AUDIO_MAX)
         frames = AUDIO_MAX;
-    apu_render(samples, frames);
+    TIMED(SPEED_SOUND, apu_render(samples, frames));
     platform_audio_submit(samples, frames);
 
     // The game writes its save a unit at a time; store the file once it has settled.
@@ -58,6 +65,9 @@ void VBlankIntrWait(void) {
         sSaveDelay = 0;
         save_store();
     }
+#ifdef SPEED_TEST
+    left = speed_now();
+#endif
 }
 
 void port_run(void) {

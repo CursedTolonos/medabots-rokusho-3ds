@@ -28,8 +28,11 @@ or in the downloads. The port reads them from your ROM each time it starts.
 
 ## Setting it up
 
-You need a New 3DS or New 2DS with custom firmware (Luma3DS) or the Homebrew Launcher. The older 3DS and 2DS are not
-supported.
+You need a New 3DS or New 2DS with custom firmware (Luma3DS) or the Homebrew Launcher.
+
+The older 3DS, 3DS XL and 2DS are experimental, from version 1.2 on: so far the game has only run in an emulator that
+imitates them. Expect fewer pictures a second there, and please [tell how it
+goes](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues), with `speed.txt` from the game's folder.
 
 1. Download the `.zip` from the releases page and copy the folders inside `sd-card` to the root of the SD card.
 2. Put your ROM of **Medabots - Rokusho Version (USA)** into the folder `/3ds/medabots-rokusho/`. The name
@@ -108,9 +111,9 @@ Please make a copy of your save first, and
 
 ## How it was tested
 
-It has been played on a New 3DS. In the Azahar emulator and in a Linux test build, recordings of button presses went
-through the whole story, from New Game to the staff roll, and through the side quests; both gave the same pictures, sound
-and saves. Details are in [docs/status.md](docs/status.md).
+It has been played on a New 3DS and a New 3DS XL. In the Azahar emulator and in a Linux test build, recordings of button
+presses went through the whole story, from New Game to the staff roll, and through the side quests; both gave the same
+pictures, sound and saves. Details are in [docs/status.md](docs/status.md).
 
 If it feels slow, look at `speed.txt` in the game's folder. It is written after each save and when the game is closed:
 the time that a frame takes (it has to stay below 16.7 ms), how many pictures were left out to keep the pace, and gaps in

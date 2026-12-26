@@ -1,0 +1,13 @@
+; Positions are in clip space already.
+.constf rest(0.0, 0.0, -0.5, 1.0)
+
+.out position position
+.out place texcoord0
+
+.proc main
+	mov position.xy, v0
+	mov position.zw, rest
+	mov place.xy, v1
+	mov place.zw, rest
+	end
+.end

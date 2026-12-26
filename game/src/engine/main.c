@@ -6,6 +6,8 @@
 
 #include "global.h"
 
+#include "../../../port/src/ui/screen.h"
+
 static u32 check_soft_reset(void);
 
 void AgbMain(void) {
@@ -169,13 +171,16 @@ void vblank_body(void) {
                 CpuFastSet(gSpriteWork->oamBuf, (void *)(OAM + 88 * 8), 0x50);
             gSpriteWork->oamCount = 0;
             gSpriteWork->affineIdx = 0;
-            if (gGameWork.oamUploadPending)
+            if (gGameWork.oamUploadPending) {
                 CpuFastSet(gOamBuffer, (void *)OAM, 0xB0);
+                screen_sprites(88); // PORT
+            }
         } else {
             gVBlankOamMode = 0;
         }
     } else if (gGameWork.oamUploadPending) {
         CpuFastSet(gOamBuffer, (void *)OAM, 0x100);
+        screen_sprites(128); // PORT
     }
     gGameWork.oamUploadPending = 0;
     gVBlankOnceCallback();

@@ -61,6 +61,8 @@ bool platform_screens(uint16_t **top, uint16_t **bottom) {
     return remote_active() ? remote_draws() : sFrame % sDrawEvery == 0;
 }
 
+void platform_compose(const struct PortTop *top, const struct PortBottom *bottom) {} // there are buffers
+
 void platform_run(void (*job)(void)) { job(); }
 void platform_wait(void) {}
 

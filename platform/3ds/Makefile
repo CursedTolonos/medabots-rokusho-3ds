@@ -2,14 +2,16 @@
 #   make -C platform/3ds -j            the game
 #   make -C platform/3ds -j cia        the game as a .cia to install; needs makerom and bannertool as well
 #   make -C platform/3ds -j TEST=1     the test build, see test_run.c
+#   make -C platform/3ds -j SPEED=1    the speed test, see speed_test.c; also with cia, then a program of its own
 ifeq ($(strip $(DEVKITPRO)),)
 $(error Please set DEVKITPRO, for example: export DEVKITPRO=/opt/devkitpro)
 endif
 
 ROOT   := $(abspath $(CURDIR)/../..)
-BUILD  ?= $(ROOT)/build/3ds$(if $(TEST),-test)
-NAME   := medabots-rokusho
-VERSION := 1.1
+BUILD  ?= $(ROOT)/build/3ds$(if $(TEST),-test)$(if $(SPEED),-speed)
+NAME   := medabots-$(if $(SPEED),speed-test,rokusho)
+RSF    := $(if $(SPEED),$(BUILD)/speed.rsf,cia.rsf)
+VERSION := 1.2
 BIN    := $(DEVKITPRO)/devkitARM/bin/arm-none-eabi-
 CC     := $(BIN)gcc
 CTRU   := $(DEVKITPRO)/libctru
@@ -19,10 +21,14 @@ BANNERTOOL ?= bannertool
 
 GAME_SRC := $(shell cd $(ROOT) && find game/src -name '*.c')
 PORT_SRC := $(shell cd $(ROOT) && find port -name '*.c')
-OBJS     := $(patsubst %,$(BUILD)/%.o,$(basename $(GAME_SRC) $(PORT_SRC))) $(BUILD)/main.o $(BUILD)/link.o $(BUILD)/net.o $(BUILD)/platform/net/internet.o $(BUILD)/division.o
+OBJS     := $(patsubst %,$(BUILD)/%.o,$(basename $(GAME_SRC) $(PORT_SRC))) $(BUILD)/main.o $(BUILD)/gpu.o $(BUILD)/flat.o $(BUILD)/link.o $(BUILD)/net.o $(BUILD)/platform/net/internet.o $(BUILD)/division.o
 ifneq ($(TEST),)
 OBJS     += $(BUILD)/test_run.o $(BUILD)/platform/test/script.o $(BUILD)/platform/test/give_all.o $(BUILD)/platform/test/link_play.o
 TESTFLG  := -DTEST_BUILD
+endif
+ifneq ($(SPEED),)
+OBJS     += $(BUILD)/speed_test.o
+TESTFLG  += -DSPEED_TEST
 endif
 
 ARCH    := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mfpu=vfp -mtp=soft
@@ -43,10 +49,15 @@ $(BUILD)/$(NAME).3dsx: $(BUILD)/$(NAME).elf $(BUILD)/$(NAME).smdh
 
 $(BUILD)/$(NAME).smdh: icon.png
 	@mkdir -p $(@D)
-	$(TOOLS)/smdhtool --create "Medabots: Rokusho" "Medabots: Rokusho Version for New 3DS" "medabots-rokusho-3ds" $< $@
+	$(TOOLS)/smdhtool --create "$(if $(SPEED),Medabots speed test,Medabots: Rokusho)" "Medabots: Rokusho Version for New 3DS" "medabots-rokusho-3ds" $< $@
 
-$(BUILD)/$(NAME).cia: $(BUILD)/$(NAME).elf $(BUILD)/$(NAME).smdh $(BUILD)/$(NAME).bnr cia.rsf
-	$(MAKEROM) -f cia -o $@ -elf $< -rsf cia.rsf -icon $(BUILD)/$(NAME).smdh -banner $(BUILD)/$(NAME).bnr -target t -exefslogo
+$(BUILD)/$(NAME).cia: $(BUILD)/$(NAME).elf $(BUILD)/$(NAME).smdh $(BUILD)/$(NAME).bnr $(RSF)
+	$(MAKEROM) -f cia -o $@ -elf $< -rsf $(RSF) -icon $(BUILD)/$(NAME).smdh -banner $(BUILD)/$(NAME).bnr -target t -exefslogo
+
+$(BUILD)/speed.rsf: cia.rsf
+	@mkdir -p $(@D)
+	sed -e 's/MedaRokusho/MedaSpeed/' -e 's/CTR-H-MDRK/CTR-H-MDRS/' -e 's/FA24E/FA24F/' -e 's/fa24e/fa24f/' \
+	  -e 's/804MHz/268MHz/' -e 's/\(EnableL2Cache *: \)true/\1false/' $< > $@
 
 $(BUILD)/$(NAME).bnr: banner.png jingle.wav
 	@mkdir -p $(@D)
@@ -54,7 +65,7 @@ $(BUILD)/$(NAME).bnr: banner.png jingle.wav
 
 $(BUILD)/$(NAME).elf: $(OBJS)
 	@$(CC) -specs=3dsx.specs $(ARCH) -g -Wl,--gc-sections,--no-enum-size-warning,-Map,$(BUILD)/$(NAME).map -o $@ $(OBJS) \
-	  -L$(CTRU)/lib -lctru -lm
+	  -L$(CTRU)/lib -lcitro3d -lctru -lm
 
 $(BUILD)/game/%.o: $(ROOT)/game/%.c
 	@mkdir -p $(@D)
@@ -63,7 +74,7 @@ $(BUILD)/game/%.o: $(ROOT)/game/%.c
 
 $(BUILD)/port/%.o: $(ROOT)/port/%.c
 	@mkdir -p $(@D)
-	@$(CC) $(SHARED) -O2 -Wall -Wno-builtin-declaration-mismatch -c $< -o $@
+	@$(CC) $(SHARED) $(filter -DSPEED_TEST,$(TESTFLG)) -O2 -Wall -Wno-builtin-declaration-mismatch -c $< -o $@
 
 $(BUILD)/platform/net/%.o: $(ROOT)/platform/net/%.c
 	@mkdir -p $(@D)
@@ -76,6 +87,12 @@ $(BUILD)/platform/test/%.o: $(ROOT)/platform/test/%.c
 $(BUILD)/%.o: %.c
 	@mkdir -p $(@D)
 	@$(CC) $(COMMON) $(TESTFLG) -DVERSION='"$(VERSION)"' -std=gnu11 -O2 -Wall -Wextra -D__3DS__ -I$(CTRU)/include -I$(ROOT)/port/include -c $< -o $@
+
+$(BUILD)/flat.o: flat.v.pica
+	@mkdir -p $(@D)
+	@$(TOOLS)/picasso -o $(BUILD)/flat.shbin $<
+	@cd $(BUILD) && $(TOOLS)/bin2s flat.shbin > flat.s && echo >> flat.s
+	@$(CC) $(ARCH) -c $(BUILD)/flat.s -o $@
 
 $(BUILD)/division.o: division.s
 	@mkdir -p $(@D)

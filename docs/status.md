@@ -3,7 +3,7 @@
 - PC test build: menus, battles, home screen, saves, six slots, race / bomb / weekly scenes and areas 0-189 run
   without a crash.
 - 3DS build in the Azahar emulator (2127.1.1, New 3DS mode): 234 test scripts of 3000 to 17000 frames run without a crash.
-  Their 5038 pictures, game states and sound samples are the same as those of the PC build. In the normal build,
+  In version 1.0 their 5038 pictures, game states and sound samples are the same as those of the PC build. In the normal build,
   touch, buttons, Circle Pad, save slots, saving, loading and fast forward were tried by hand.
 - Real console: played on a New 3DS, where it seems to work fine. Not measured there: `speed.txt`, sleep mode and the
   return from the HOME Menu.
@@ -13,12 +13,33 @@
   pictures, states and sound as on the PC. It shares no run of more than 21 bytes with the ROM, and those are number
   sequences and address tables.
 
+Drawing, from version 1.2 on: the graphics chip makes the pictures larger and puts both screens together
+(`platform/3ds/gpu.c`). The bottom screen is a layer that is only drawn anew where something changed
+(`port/src/ui/canvas.c`); the moving pattern behind it is drawn by the chip.
+- PC build, which puts the same layer together without a graphics chip: 309 recordings and scripts, 5.6 million frames,
+  go through the same game states as version 1.1 and give the same pictures, apart from the corrections to Robattles, the
+  vehicle list and Yes / No described below. Before those corrections every picture was the same, also in 180 runs with
+  forced redraws or with pictures left out.
+- Azahar, New and old 3DS mode, nine runs of 12000 frames: same states and sound as version 1.1. Colours that the chip mixes
+  are up to one step (of 64) different on the top screen, and up to two steps (of 32) brighter in the menus, because the
+  processor always rounded down. Dots that are not mixed are the same.
+- If the chip's library does not start, the processor does it all as before; those pictures are the same as in 1.1.
+- citro3d takes over the display's interrupt after each visit to the HOME Menu. `main_loop` in `platform/3ds/main.c` takes it
+  back; without that the game would stand still.
+- Work per picture at the New 3DS's clock, without the second core, in Azahar (it knows no cache misses and does not count
+  the chip's own time): 5.4 ms before, 2.6 ms now while walking; menus 5.9 and 2.6 ms.
+- Old 3DS mode, with the processor at 60, 42 and 30 % of what Azahar allows, as it is not known which one is closest to a
+  real console: walking 59, 43 and 26 pictures a second (29, 19 and 13 before) at 97 to 98 % of the game's speed.
+  `make SPEED=1` builds the program that measures this.
+- Real console: version 1.2 was played on a New 3DS XL and works. Not tried: a real old 3DS.
+
 Checks worth repeating after changes:
 - struct layouts of the PC and the 3DS build have to be the same (DWARF sizes and offsets). `double` members need
   `packed, aligned(4)`: the ARM ABI would align them to 8 bytes.
 - `-fsanitize=alignment` on the PC build shows misaligned accesses.
 - no `__aeabi_idiv*` / `__aeabi_uidiv*` may be left in the game's objects (dividing by zero has to give 0).
-- the pictures of `make -C platform/3ds TEST=1` in an emulator have to be the same as those of the PC build.
+- the pictures of `make -C platform/3ds TEST=1` in an emulator have to be the same as those of the PC build, apart from the
+  mixed colours (see above).
 - `host -d 4` (draw every fourth frame) has to go through the same game states as `-d 1`.
 
 Vehicles: driving, the horn, the refusals and leaving the car where it is not allowed; the Silver Locket; flights to
@@ -39,6 +60,15 @@ came late, half of those by more than 20 seconds, and 65 were never shown. In th
 1782 of 1811 within one frame, the other 29 within 81 frames. Outside of Robattles money, play time, names, the marker
 and the area map were right in every check, after a room change from the next picture on. The area map is a still
 picture: water and lights do not move on it.
+
+Top screen during a Robattle: the game's own menu (ring, part list, name panel) is hidden there. The picture is drawn
+after the game has built the sprites of the next one, so `screen_sprites` settles which ones to hide when they are copied.
+Up to version 1.1 the new list was used for the old picture: in about 9 of 100 pictures while a command was chosen, parts
+of the ring showed up or a Medabot was missing, and the panel stayed for a moment after Status. The vehicle list had the
+same fault.
+
+Yes / No by touch: up to version 1.1 the game's own cursor stayed on the other answer, and the buttons changed to Back and
+OK as soon as one was touched. Now the cursor moves along and the answer stays lit until the game has closed the question.
 
 The whole story, from New Game to the staff roll and the free play after it: 52 recordings of button presses, one after
 the other, each starting from the save the one before made in the game (3.87 million frames, 18 hours of play time, 281

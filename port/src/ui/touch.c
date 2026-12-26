@@ -11,6 +11,7 @@
 static u16 sTap;     // keys to press for one frame
 static u16 sHeld;    // keys held as long as the button is touched
 static int sPressed = -1, sPressedBefore = -1;
+static int sAnswerTime; // frames for which an answered question may still be shown
 
 static void press(u16 key) { sTap = key; }
 
@@ -52,6 +53,10 @@ bool touch_save_slots(void) {
 }
 
 bool touch_choice_open(void) { return gGameWork.choiceState == 6 && gGameMode != GAME_MODE_SCENE; }
+bool touch_choice_shown(void) { // states 7 to 11 blink the answer and close the window
+    return touch_choice_open() ||
+           (sAnswerTime > 0 && gGameWork.choiceState >= 7 && gGameWork.choiceState <= 11 && gGameMode != GAME_MODE_SCENE);
+}
 
 bool touch_vehicle_menu(void) { return gGameMode == GAME_MODE_FIELD && gGameState == MODE1_STATE_VEHICLE_MENU; }
 bool touch_vehicle_message(void) { return touch_vehicle_menu() && gGameSubState >= 0xB; }
@@ -486,7 +491,7 @@ static int scene_buttons(const struct TouchButton **buttons) {
 }
 
 int touch_buttons(const struct TouchButton **buttons) {
-    if (touch_choice_open()) {
+    if (touch_choice_shown()) {
         *buttons = sYesNo;
         return COUNT(sYesNo);
     }
@@ -498,6 +503,7 @@ int touch_buttons(const struct TouchButton **buttons) {
 static void answer(int choice) {
     sPressed = choice;
     gGameWork.choiceCursor = choice;
+    gSpriteEntries[gGameWork.scrollSpriteSlot].y = choice * 16 + 0x48; // the game's own cursor
     press(A_BUTTON);
 }
 
@@ -509,7 +515,8 @@ static bool tap_row(int x, int y, struct Rect (*place)(int, int)) {
     for (i = 0; i < count; i++)
         if (inside(place(i, count), x, y)) {
             if (buttons == sYesNo) {
-                answer(i);
+                if (touch_choice_open())
+                    answer(i);
             } else {
                 sPressed = i;
                 sHeld = buttons[i].key;
@@ -524,7 +531,7 @@ static void tap_menu(int x, int y) {
 
     if (y >= 213) {
         tap_row(x, y, touch_strip_rect);
-    } else if (!touch_choice_open()) {
+    } else if (!touch_choice_shown()) {
         if (s && s->tap)
             s->tap(x * 3 / 4, y * 3 / 4);
         else
@@ -534,9 +541,9 @@ static void tap_menu(int x, int y) {
 
 static bool tap_choice(int x, int y) {
     int i;
-    if (!touch_choice_open())
+    if (!touch_choice_shown())
         return false;
-    for (i = 0; i < 2; i++)
+    for (i = 0; i < 2 && touch_choice_open(); i++)
         if (inside(touch_choice_rect(i), x, y))
             answer(i);
     return true;
@@ -630,7 +637,7 @@ static bool tap_slot(int x, int y) {
 }
 
 uint16_t touch_update(const struct TouchState *touch, uint16_t buttons) {
-    static bool down;
+    static bool down, question;
     static u16 before;
     static int screen;
     int now = gGameMode << 8 | gGameState;
@@ -640,6 +647,11 @@ uint16_t touch_update(const struct TouchState *touch, uint16_t buttons) {
     if (!touch->down || now != screen) {
         sPressed = -1;
         sHeld = 0;
+    }
+    sAnswerTime = touch_choice_open() ? 60 : touch_choice_shown() && now == screen ? sAnswerTime - 1 : 0;
+    if (question != touch_choice_shown()) { // the button under the stylus is another one now
+        question = !question;
+        sPressed = -1;
     }
     screen = now;
     buttons = link_screen_input(touch, touch->down && !down, buttons);
@@ -655,9 +667,7 @@ uint16_t touch_update(const struct TouchState *touch, uint16_t buttons) {
             tap_battle(touch->x, touch->y);
             break;
         case LAYOUT_SCENE:
-            if (touch_choice_open())
-                tap_choice(touch->x, touch->y);
-            else if (!tap_slot(touch->x, touch->y) && !tap_row(touch->x, touch->y, touch_scene_rect)) {
+            if (!tap_choice(touch->x, touch->y) && !tap_slot(touch->x, touch->y) && !tap_row(touch->x, touch->y, touch_scene_rect)) {
                 const struct TouchButton *buttons;
                 if (scene_buttons(&buttons) == 1)
                     sHeld = buttons[0].key;

@@ -9,6 +9,7 @@
 
 #include "../net/internet.h"
 #include "../test/script.h"
+#include "gpu.h"
 
 #define FOLDER "sdmc:/3ds/medabots-rokusho/test/"
 
@@ -23,9 +24,13 @@ static void shot(const char *name) {
     FILE *f;
     snprintf(path, sizeof(path), FOLDER "%s.raw", name);
     f = fopen(path, "wb");
+    gpu_finish(sShown);
     if (f) {
-        fwrite(sShown[0], 2, 400 * 240, f);
-        fwrite(sShown[1], 2, 320 * 240, f);
+        // Azahar mixes up a buffer that the graphics chip filled if a file is written straight from it.
+        static uint16_t copy[(400 + 320) * 240];
+        memcpy(copy, sShown[0], 400 * 240 * 2);
+        memcpy(copy + 400 * 240, sShown[1], 320 * 240 * 2);
+        fwrite(copy, 2, (400 + 320) * 240, f);
         fclose(f);
     }
 }

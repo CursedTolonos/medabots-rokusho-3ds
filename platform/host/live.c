@@ -29,6 +29,7 @@ static bool text_there(const u8 *text, int x, int y, int w, int align) {
         memcpy(kept[j], gUi + j * UI_W, w * 2);
         memset(gUi + j * UI_W, 0, w * 2);
     }
+    ui_everywhere();
     ui_text_in(text, 0, 0, w, align, INK_DARK, -1);
     for (j = 0; j < 16; j++) {
         for (i = 0; i < w; i++)

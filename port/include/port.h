@@ -63,9 +63,41 @@ void *port_gba_pointer(uint32_t address);
 
 // ---- provided by the platform --------------------------------------------------------------------------
 // The buffers to draw the next pictures into: RGB565, 400x240 and 320x240, stored column by column from the left,
-// each column from the bottom up (the 3DS's framebuffer order). Returns false when this frame is not to be drawn
-// (fast forward, or the console is behind).
+// each column from the bottom up (the 3DS's framebuffer order). NULL if a graphics chip does that (platform_compose).
+// Returns false when this frame is not to be drawn (fast forward, or the console is behind).
 bool platform_screens(uint16_t **top, uint16_t **bottom);
+
+// What a graphics chip puts together. Pictures are BGR555.
+#define PORT_BOTTOM_W 320
+#define PORT_BOTTOM_H 240
+#define PORT_AREAS 4
+#define PORT_SHADES 64
+struct PortArea {
+    short x, y, w, h;
+};
+struct PortShade {
+    struct PortArea area;
+    uint16_t color;
+    uint8_t alpha; // of 16
+};
+struct PortTop { // 1 1/2 times the size, in the middle; bit 15 has no meaning
+    const uint16_t *picture;
+    int stride, width; // width: even; the height is GBA_HEIGHT
+};
+struct PortBottom {
+    // Behind the layer: the game's picture, 320x213 from the upper left corner, or a pattern that repeats itself.
+    const uint16_t *picture; // or NULL
+    int stride;
+    const uint16_t *pattern;
+    int pattern_w, pattern_h, pattern_x, pattern_y; // x, y: its dot in the upper left corner
+    struct PortShade shades[PORT_SHADES];           // one after the other, only on what is behind the layer
+    int shade_count;
+    const uint16_t *layer; // PORT_BOTTOM_W x PORT_BOTTOM_H; dots with bit 15 are clear
+    struct PortArea changed[PORT_AREAS]; // since the last time
+    int change_count;
+};
+// NULL for a screen that stays as it is. Only used if platform_screens gives no buffers.
+void platform_compose(const struct PortTop *top, const struct PortBottom *bottom);
 // Runs job on another processor core if there is one, else at once; platform_wait returns when it has ended.
 void platform_run(void (*job)(void));
 void platform_wait(void);

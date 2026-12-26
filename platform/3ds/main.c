@@ -11,8 +11,11 @@
 #include <unistd.h>
 
 #include "gba_mem.h"
+#include "gpu.h"
 #include "link.h"
 #include "port.h"
+#include "speed.h"
+#include "speed_test.h"
 
 #define FOLDER "sdmc:/3ds/medabots-rokusho"
 #define FAST_FORWARD 4 // times the normal speed
@@ -68,6 +71,7 @@ static u32 sDue;                // the refresh at which the next game frame star
 static u32 sSwapped;            // the refresh during which buffers were last exchanged
 static int sLeftOut;
 static bool sFast, sFastLocked, sDrawn;
+static unsigned sWritten;       // frames since the speed test's file was written
 static uint16_t *sShown[2]; // the buffers last sent to the display
 static struct { // for speed.txt, without fast forward
     unsigned frames, left_out, late, sound_gaps;
@@ -94,12 +98,36 @@ bool platform_screens(uint16_t **top, uint16_t **bottom) {
         return false;
     }
     sLeftOut = 0;
-    while (!UNPACED && sRefreshes == sSwapped) // the old buffers are still being shown
+    *top = *bottom = NULL;
+    test_draw_begins();
+    if (gpu_runs())
+        return true;
+    while (!UNPACED && sRefreshes == sSwapped) { // the old buffers are still being shown
+        u64 since = speed_now();
         gspWaitForVBlank();
+        speed_waited(since);
+    }
     *top = back_buffer(GFX_TOP);
     *bottom = back_buffer(GFX_BOTTOM);
-    test_draw_begins();
     return true;
+}
+
+void platform_compose(const struct PortTop *top, const struct PortBottom *bottom) {
+    u64 since = speed_now();
+    int i;
+
+    if (!top && !bottom)
+        return;
+    gpu_wait();
+    // The buffers that are to be filled may still be shown.
+    for (i = 0; i < 3 && !UNPACED && ((top && gspIsPresentPending(GSP_SCREEN_TOP)) || (bottom && gspIsPresentPending(GSP_SCREEN_BOTTOM))); i++)
+        gspWaitForVBlank();
+    speed_waited(since);
+    if (top)
+        sShown[GFX_TOP] = back_buffer(GFX_TOP);
+    if (bottom)
+        sShown[GFX_BOTTOM] = back_buffer(GFX_BOTTOM);
+    TIMED(SPEED_SHOW, gpu_draw(top, bottom));
 }
 
 static void show(gfxScreen_t screen, u32 size) {
@@ -112,6 +140,7 @@ static void show(gfxScreen_t screen, u32 size) {
 static void wait_for_turn(void) {
     u64 busy = svcGetSystemTick() - sStats.began;
 
+    speed_frame(busy, sDrawn, !sFast && sStats.began);
     if (sFast && !sDrawn)
         return;
     sDue++;
@@ -122,6 +151,11 @@ static void wait_for_turn(void) {
             sStats.longest = busy;
         sStats.late += (s32)(sRefreshes - sDue) > 0;
     }
+    if (SPEED_TESTING && ++sWritten >= 30 * 60) { // half a minute; it may be switched off at any time
+        sWritten = 0;
+        speed_write(FOLDER "/speed-test.txt", VERSION, sStats.sound_gaps);
+        sDue = sRefreshes;
+    }
     if ((s32)(sRefreshes - sDue) > 6) // after a pause or a long load: start afresh
         sDue = sRefreshes;
     while ((s32)(sRefreshes - sDue) < 0)
@@ -129,7 +163,7 @@ static void wait_for_turn(void) {
 }
 
 static void write_stats(void) {
-    FILE *f = sStats.frames ? fopen(FOLDER "/speed.txt", "w") : NULL;
+    FILE *f = SPEED_TESTING ? NULL : sStats.frames ? fopen(FOLDER "/speed.txt", "w") : NULL;
     if (!f)
         return;
     fprintf(f, "version: " VERSION "\nframes: %u\npictures left out: %u\nlate frames: %u\nsound gaps: %u\n", sStats.frames, sStats.left_out,
@@ -162,7 +196,7 @@ static void helper_start(void) {
     s32 priority = 0x30;
 
     APT_CheckNew3DS(&new3ds);
-    if (!new3ds)
+    if (!new3ds || SPEED_TESTING)
         return;
     LightEvent_Init(&sWork, RESET_ONESHOT);
     LightEvent_Init(&sDone, RESET_ONESHOT);
@@ -301,11 +335,25 @@ void platform_audio_submit(const int16_t *samples, int frames) {
 // ---- Input and the frame ---------------------------------------------------------------------------------------------
 
 static aptHookCookie sAptHook;
+static bool sBack;
 
 static void on_apt(APT_HookType type, void *arg) {
     (void)arg;
-    if (type == APTHOOK_ONRESTORE || type == APTHOOK_ONWAKEUP)
+    if (type == APTHOOK_ONRESTORE || type == APTHOOK_ONWAKEUP) {
         screen_refresh();
+        speed_stay_slow();
+        sBack = true;
+    }
+}
+
+static void count_refreshes(void) { gspSetEventCallback(GSPGPU_EVENT_VBlank0, on_refresh, NULL, false); }
+
+static bool main_loop(void) { // the HOME Menu and sleep happen in here
+    bool goes_on = aptMainLoop();
+    if (sBack) // citro3d took the display's interrupt for itself, and it does so after on_apt
+        count_refreshes();
+    sBack = false;
+    return goes_on;
 }
 
 static void read_input(struct PortInput *input) {
@@ -343,13 +391,13 @@ static void read_input(struct PortInput *input) {
 }
 
 bool platform_frame(bool top_changed, bool bottom_changed, struct PortInput *input) {
-    if (top_changed)
-        show(GFX_TOP, 400 * 240 * 2);
-    if (bottom_changed)
-        show(GFX_BOTTOM, 320 * 240 * 2);
+    if (top_changed && !gpu_runs())
+        TIMED(SPEED_SHOW, show(GFX_TOP, 400 * 240 * 2));
+    if (bottom_changed && !gpu_runs())
+        TIMED(SPEED_SHOW, show(GFX_BOTTOM, 320 * 240 * 2));
     if (!UNPACED)
         wait_for_turn();
-    if (!aptMainLoop())
+    if (!main_loop())
         return false;
     sStats.began = svcGetSystemTick();
     if (TESTING)
@@ -366,7 +414,7 @@ bool platform_link_wait(void) {
     svcSleepThread(500000);
     if (now - looked >= 16) {
         looked = now;
-        if (!aptMainLoop())
+        if (!main_loop())
             return false;
     }
     if (!UNPACED && (s32)(sRefreshes - sDue) > 0) // this is not lost time that has to be caught up with
@@ -414,6 +462,8 @@ void platform_save_write(int slot, const uint8_t *data, int size) {
     bool written = false;
     FILE *f;
 
+    if (SPEED_TESTING) // leaves the player's saves alone
+        return;
     save_path(path, sizeof(path), slot, "sav");
     save_path(temporary, sizeof(temporary), slot, "tmp");
     f = fopen(temporary, "wb");
@@ -449,7 +499,7 @@ void platform_log(const char *format, ...) {
 
 static void slot_file(bool write) { // which slot was used last
     char text[8] = "";
-    FILE *f = fopen(FOLDER "/slot.txt", write ? "w" : "r");
+    FILE *f = SPEED_TESTING && write ? NULL : fopen(FOLDER "/slot.txt", write ? "w" : "r");
     if (write && f)
         fprintf(f, "%d\n", gSaveSlot + 1);
     if (!write) {
@@ -499,6 +549,20 @@ static void message(const char *text, const char *button) {
     }
 }
 
+static void speed_message(void) {
+    static char text[640];
+    double slower = speed_times_slower(0);
+
+    snprintf(text, sizeof(text), "  SPEED TEST: as fast as an old 3DS\n\n%s"
+             "  Calculating is %.1f times slower now.\n\n"
+             "  Choppy pictures and sound are expected.\n  Your saves are read, but never changed:\n"
+             "  whatever you save here is lost at the end.\n\n"
+             "  Please walk around, open the menus and have\n  a Robattle, for about five minutes.\n"
+             "  Then send speed-test.txt from the folder\n  /3ds/medabots-rokusho/ on the SD card.",
+             slower < 2.2 ? "  !! This console did not slow down, so the\n  !! numbers will not be right.\n\n" : "", slower);
+    message(text, "Press A to start.");
+}
+
 int main(void) {
     static const char *const errors[] = {
         [ROM_WRONG_SIZE] = "  Your copy of the game was not found.\n\n"
@@ -511,17 +575,25 @@ int main(void) {
     };
     enum RomStatus status;
     bool sound;
+    u64 began;
 
-    osSetSpeedupEnable(true);
+    if (SPEED_TESTING)
+        speed_slow_down();
+    else
+        osSetSpeedupEnable(true);
     gfxInitDefault();
     mkdir("sdmc:/3ds", 0777);
     mkdir(FOLDER, 0777);
+    began = speed_now();
     status = load_rom();
+    speed_loaded(began);
     if (status != ROM_OK) {
         message(errors[status], "Press A to close.");
         gfxExit();
         return 0;
     }
+    if (SPEED_TESTING && !TESTING)
+        speed_message();
     sound = sound_start();
     if (!sound)
         message("  There will be no sound: the file\n  /3ds/dspfirm.cdc is missing.\n\n"
@@ -532,8 +604,10 @@ int main(void) {
     gfxSetDoubleBuffering(GFX_TOP, true);
     gfxSetDoubleBuffering(GFX_BOTTOM, true);
     gfxSet3D(false);
+    if (!gpu_start())
+        platform_log("the graphics chip is not used");
     aptHook(&sAptHook, on_apt, NULL);
-    gspSetEventCallback(GSPGPU_EVENT_VBlank0, on_refresh, NULL, false);
+    count_refreshes(); // after gpu_start, which takes the interrupt too
     helper_start();
     slot_file(false);
 
@@ -542,10 +616,12 @@ int main(void) {
     link_exit();
     slot_file(true);
     write_stats();
+    speed_write(FOLDER "/speed-test.txt", VERSION, sStats.sound_gaps);
     helper_stop();
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, NULL, NULL, false);
     aptUnhook(&sAptHook);
     sound_stop();
+    gpu_stop();
     gfxExit();
     return 0;
 }
