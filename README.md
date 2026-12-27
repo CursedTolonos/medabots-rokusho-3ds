@@ -32,9 +32,9 @@ or in the downloads. The port reads them from your ROM each time it starts.
 
 You need a New 3DS or New 2DS with custom firmware (Luma3DS) or the Homebrew Launcher.
 
-The older 3DS, 3DS XL and 2DS are experimental, from version 1.2 on: so far the game has only run in an emulator that
-imitates them. Expect fewer pictures a second there, and please [tell how it
-goes](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues), with `speed.txt` from the game's folder.
+The older 3DS, 3DS XL and 2DS are experimental, from version 1.2 on: a first player reports that it works well on a real
+old 3DS so far, but it has mostly been tested in an emulator. Expect fewer pictures a second than on a New 3DS, and please
+[tell how it goes](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues), with `speed.txt` from the game's folder.
 
 1. Download the `.zip` from the releases page and copy the folders inside `sd-card` to the root of the SD card.
 2. Put your ROM into the folder `/3ds/medabotsRM/`. The name does not matter as long as it ends in `.gba`. Only
