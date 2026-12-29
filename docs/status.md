@@ -31,7 +31,9 @@ Drawing, from version 1.2 on: the graphics chip makes the pictures larger and pu
 - Old 3DS mode, with the processor at 60, 42 and 30 % of what Azahar allows, as it is not known which one is closest to a
   real console: walking 59, 43 and 26 pictures a second (29, 19 and 13 before) at 97 to 98 % of the game's speed.
   `make SPEED=1` builds the program that measures this.
-- Real console: version 1.2 was played on a New 3DS XL and works. Not tried: a real old 3DS.
+- Real console: version 1.2 was played on a New 3DS XL and works.
+- Real old 3DS: a player's `speed.txt` of version 1.3 (issue 1) has 84,050 frames, about 23 minutes, with 2,724 pictures left
+  out: about 58 of 60 a second. The sound had 28 gaps, the longest 401 ms. Not tried there yet: version 1.4.
 
 Less work, from version 1.4 on, because a New 3DS got hot after an hour of version 1.3:
 - The game's picture (`port/src/ppu.c`): each line has a key made of all that it is drawn from, and only lines with a new key

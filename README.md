@@ -1,8 +1,9 @@
-# Medabots: Rokusho and Metabee Version for New Nintendo 3DS
+# Medabots: Rokusho and Metabee Version for Nintendo 3DS
 
-A native New 3DS port of the two Game Boy Advance games, built from the C decompilation of Rokusho Version. It is not an
-emulator. One program plays both: it takes the game whose ROM you have, and asks which one to play if you have both.
-The game plays on the top screen; the map and every menu are on the bottom screen and work by touch.
+A native 3DS port of the two Game Boy Advance games, built from the C decompilation of Rokusho Version. It is not an
+emulator, and it runs on the New 3DS and on the older models. One program plays both: it takes the game whose ROM you
+have, and asks which one to play if you have both. The game plays on the top screen; the map and every menu are on the
+bottom screen and work by touch.
 
 [**Download the latest version**](https://github.com/CursedTolonos/medabots-rokusho-3ds/releases/latest) ·
 [Report a problem](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues)
@@ -31,11 +32,12 @@ or in the downloads. The port reads them from your ROM each time it starts.
 
 ## Setting it up
 
-You need a New 3DS or New 2DS with custom firmware (Luma3DS) or the Homebrew Launcher.
+You need a console of the 3DS family with custom firmware (Luma3DS) or the Homebrew Launcher:
 
-The older 3DS, 3DS XL and 2DS are experimental, from version 1.2 on: a first player reports that it works well on a real
-old 3DS so far, but it has mostly been tested in an emulator. Expect fewer pictures a second than on a New 3DS, and please
-[tell how it goes](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues), with `speed.txt` from the game's folder.
+- **New 3DS, New 3DS XL, New 2DS XL**: runs best here.
+- **3DS, 3DS XL, 2DS**: works too, from version 1.2 on. On a player's older 3DS, version 1.3 showed about 58 of 60 pictures
+  a second. It has been tested less there than on a New 3DS, so please
+  [tell how it goes](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues), with `speed.txt` from the game's folder.
 
 1. Download the `.zip` from the releases page and copy the folders inside `sd-card` to the root of the SD card.
 2. Put your ROM into the folder `/3ds/medabotsRM/`. The name does not matter as long as it ends in `.gba`. Only
@@ -127,9 +129,9 @@ Please make a copy of your save first, and
 
 ## How it was tested
 
-It has been played on a New 3DS and a New 3DS XL. In the Azahar emulator and in a Linux test build, recordings of button
-presses went through the whole story, from New Game to the staff roll, and through the side quests; both gave the same
-pictures, sound and saves. Details are in [docs/status.md](docs/status.md).
+It has been played on a New 3DS, a New 3DS XL and, by a player, on an older 3DS. In the Azahar emulator and in a Linux
+test build, recordings of button presses went through the whole story, from New Game to the staff roll, and through the
+side quests; both gave the same pictures, sound and saves. Details are in [docs/status.md](docs/status.md).
 
 Metabee Version is new in version 1.3. In the Linux test build, recorded button presses went through its whole story, from New
 Game to the staff roll. On a real console (a New 3DS) only a few minutes of it have been played so far. Please
