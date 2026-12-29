@@ -75,14 +75,93 @@ static bool sFast, sFastLocked, sDrawn;
 static unsigned sWritten;       // frames since the speed test's file was written
 static uint16_t *sShown[2]; // the buffers last sent to the display
 static struct { // for speed.txt, without fast forward
-    unsigned frames, left_out, late, sound_gaps;
-    u64 began, busy, longest;
+    // frames and busy: at the slow clock, at the fast one; late_waiting: late without much work
+    unsigned frames[2], left_out, late, late_waiting, sound_gaps;
+    u64 began, waited, busy[2], longest;
 } sStats;
+
+static void waited(u64 since) { // for the display or the graphics chip: not work
+    sStats.waited += svcGetSystemTick() - since;
+    speed_waited(since);
+}
+
+// ---- The clock ----------------------------------------------------------------------------------------------------
+// A New 3DS can run three times as fast as an old one, but it gets warm and empties its battery. Most of the game does
+// not need that. So the clock is slow, with the second-level cache on, unless there is a lot to do.
+
+#define CLOCK_SLOW 2 // for PTMSYSM_ConfigureNew3DSCPU: the second-level cache
+#define CLOCK_FAST 3 // that, and 804 instead of 268 MHz
+#define MS(n) ((u64)((n) * CPU_TICKS_PER_MSEC))
+#define SPIKE 90    // frames that the clock stays fast after a single long one
+#define STRAIN 600  // and after several
+#define PLENTY MS(4.0)     // of work at the fast clock: surely fits into a frame at the slow one
+#define TIGHT MS(13.5)     // at the slow clock
+
+static bool sClocks;          // there are two
+static volatile bool sQuick;  // the clock is fast
+static volatile bool sBusy;   // the frame's work is not done yet
+static volatile int sHold;    // light frames until the clock may be slow
+static int sStrain;
+
+static void set_clock(bool fast) {
+    if (sClocks && sQuick != fast && R_SUCCEEDED(PTMSYSM_ConfigureNew3DSCPU(fast ? CLOCK_FAST : CLOCK_SLOW)))
+        sQuick = fast;
+}
+
+static void hurry(int frames) {
+    if (sHold < frames)
+        sHold = frames;
+    set_clock(true);
+}
+
+// Loading is over; libctru has set the clock to the fast one.
+static void clock_start(void) {
+    bool new3ds = false;
+
+    sQuick = true;
+    APT_CheckNew3DS(&new3ds);
+    sClocks = new3ds && !SPEED_TESTING && R_SUCCEEDED(ptmSysmInit());
+    sHold = SPIKE;
+}
+
+static void clock_stop(void) {
+    if (!sClocks)
+        return;
+    set_clock(true);
+    sClocks = false;
+    ptmSysmExit();
+}
+
+static void clock_frame(u64 work) {
+    if (!sClocks)
+        return;
+    if (sFast || link_wanted()) { // the other console waits for this one
+        hurry(SPIKE);
+        return;
+    }
+    if (sQuick) {
+        sStrain = 0;
+        if (work < PLENTY && --sHold <= 0)
+            set_clock(false);
+        return;
+    }
+    if (work > TIGHT)
+        sStrain += 20;
+    else if (sStrain)
+        sStrain--;
+    if (sStrain >= 60)
+        hurry(STRAIN);
+}
 
 static void on_refresh(void *arg) {
     (void)arg;
     sRefreshes++;
+    // This frame should be done by now. What is left of it, a new area for example, goes faster.
+    if (sBusy && !sQuick && (s32)(sRefreshes - sDue) > 0)
+        hurry(SPIKE);
 }
+
+// ---- Pictures -----------------------------------------------------------------------------------------------------
 
 static uint16_t *back_buffer(gfxScreen_t screen) { return (uint16_t *)gfxGetFramebuffer(screen, GFX_LEFT, NULL, NULL); }
 
@@ -104,26 +183,33 @@ bool platform_screens(uint16_t **top, uint16_t **bottom) {
     if (gpu_runs())
         return true;
     while (!UNPACED && sRefreshes == sSwapped) { // the old buffers are still being shown
-        u64 since = speed_now();
+        u64 since = svcGetSystemTick();
         gspWaitForVBlank();
-        speed_waited(since);
+        waited(since);
     }
     *top = back_buffer(GFX_TOP);
     *bottom = back_buffer(GFX_BOTTOM);
     return true;
 }
 
+static bool still_shown(bool top, bool bottom) {
+    return (top && gspIsPresentPending(GSP_SCREEN_TOP)) || (bottom && gspIsPresentPending(GSP_SCREEN_BOTTOM));
+}
+
 void platform_compose(const struct PortTop *top, const struct PortBottom *bottom) {
-    u64 since = speed_now();
+    u64 since = svcGetSystemTick();
     int i;
 
     if (!top && !bottom)
         return;
+    sBusy = false; // a faster clock would not end these waits any sooner
     gpu_wait();
-    // The buffers that are to be filled may still be shown.
-    for (i = 0; i < 3 && !UNPACED && ((top && gspIsPresentPending(GSP_SCREEN_TOP)) || (bottom && gspIsPresentPending(GSP_SCREEN_BOTTOM))); i++)
-        gspWaitForVBlank();
-    speed_waited(since);
+    // The buffers that are to be filled may still be shown. Each screen changes to its new picture at its own refresh, and the
+    // bottom one's comes later than the top one's. Waiting for the top one's again would take a whole frame too long.
+    for (i = 0; i < 200 && !UNPACED && still_shown(top, bottom); i++)
+        svcSleepThread(250000);
+    waited(since);
+    sBusy = true;
     if (top)
         sShown[GFX_TOP] = back_buffer(GFX_TOP);
     if (bottom)
@@ -141,17 +227,24 @@ static void show(gfxScreen_t screen, u32 size) {
 static void wait_for_turn(void) {
     u64 busy = svcGetSystemTick() - sStats.began;
 
+    sBusy = false;
     speed_frame(busy, sDrawn, !sFast && sStats.began);
+    busy -= sStats.waited < busy ? sStats.waited : busy;
     if (sFast && !sDrawn)
         return;
     sDue++;
     if (!sFast && sStats.began) {
-        sStats.frames++;
-        sStats.busy += busy;
+        sStats.frames[sQuick]++;
+        sStats.busy[sQuick] += busy;
         if (busy > sStats.longest)
             sStats.longest = busy;
-        sStats.late += (s32)(sRefreshes - sDue) > 0;
+        if ((s32)(sRefreshes - sDue) > 0) {
+            sStats.late++;
+            sStats.late_waiting += busy < TIGHT;
+        }
     }
+    if (sStats.began)
+        clock_frame(busy);
     if (SPEED_TESTING && ++sWritten >= 30 * 60) { // half a minute; it may be switched off at any time
         sWritten = 0;
         speed_write(FOLDER "/speed-test.txt", PORT_VERSION, sStats.sound_gaps);
@@ -164,13 +257,21 @@ static void wait_for_turn(void) {
 }
 
 static void write_stats(void) {
-    FILE *f = SPEED_TESTING ? NULL : sStats.frames ? fopen(FOLDER "/speed.txt", "w") : NULL;
+    static const char *const clocks[2] = {"slow clock", "fast clock"};
+    unsigned frames = sStats.frames[0] + sStats.frames[1];
+    FILE *f = SPEED_TESTING ? NULL : frames ? fopen(FOLDER "/speed.txt", "w") : NULL;
+    int i;
+
     if (!f)
         return;
-    fprintf(f, "version: " PORT_VERSION "\nframes: %u\npictures left out: %u\nlate frames: %u\nsound gaps: %u\n", sStats.frames, sStats.left_out,
-            sStats.late, sStats.sound_gaps);
+    fprintf(f, "version: " PORT_VERSION "\nframes: %u\npictures left out: %u\nlate frames: %u, %u of them with little work\nsound gaps: %u\n",
+            frames, sStats.left_out, sStats.late, sStats.late_waiting, sStats.sound_gaps);
+    for (i = 0; i < 2; i++)
+        if (sClocks && sStats.frames[i])
+            fprintf(f, "%s: %.1f of 100 frames, work %.1f ms of 16.7\n", clocks[i], sStats.frames[i] * 100.0 / frames,
+                    sStats.busy[i] / sStats.frames[i] / CPU_TICKS_PER_MSEC);
     fprintf(f, "work per frame: %.1f ms of 16.7, longest %.1f ms\nsecond core: %s\n",
-            sStats.busy / sStats.frames / CPU_TICKS_PER_MSEC, sStats.longest / CPU_TICKS_PER_MSEC, helper_runs() ? "yes" : "no");
+            (sStats.busy[0] + sStats.busy[1]) / frames / CPU_TICKS_PER_MSEC, sStats.longest / CPU_TICKS_PER_MSEC, helper_runs() ? "yes" : "no");
     fclose(f);
 }
 
@@ -351,8 +452,11 @@ static void count_refreshes(void) { gspSetEventCallback(GSPGPU_EVENT_VBlank0, on
 
 static bool main_loop(void) { // the HOME Menu and sleep happen in here
     bool goes_on = aptMainLoop();
-    if (sBack) // citro3d took the display's interrupt for itself, and it does so after on_apt
+    if (sBack) { // citro3d took the display's interrupt for itself, and it does so after on_apt; libctru set the clock
         count_refreshes();
+        sQuick = false;
+        hurry(SPIKE);
+    }
     sBack = false;
     return goes_on;
 }
@@ -401,6 +505,8 @@ bool platform_frame(bool top_changed, bool bottom_changed, struct PortInput *inp
     if (!main_loop())
         return false;
     sStats.began = svcGetSystemTick();
+    sStats.waited = 0;
+    sBusy = true;
     if (TESTING)
         return test_frame_ends(sShown, input);
     read_input(input);
@@ -678,6 +784,7 @@ int main(void) {
     aptHook(&sAptHook, on_apt, NULL);
     count_refreshes(); // after gpu_start, which takes the interrupt too
     helper_start();
+    clock_start();
 
     game = both ? choose_game(gGameVersion) : gGameVersion;
     status = game == gGameVersion || game == GAME_VERSIONS ? ROM_OK : load_rom(game, false);
@@ -692,6 +799,7 @@ int main(void) {
     }
     helper_stop();
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, NULL, NULL, false);
+    clock_stop();
     aptUnhook(&sAptHook);
     sound_stop();
     gpu_stop();

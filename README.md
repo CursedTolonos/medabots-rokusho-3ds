@@ -22,6 +22,7 @@ or in the downloads. The port reads them from your ROM each time it starts.
 - Touch works everywhere; the buttons still do too.
 - The top screen is filled: the picture is 1.5 times as large, and while walking you see a little more to both sides than
   on the Game Boy Advance.
+- A New 3DS runs at its slow clock most of the time, which keeps it cooler and saves battery (from version 1.4 on).
 - Fast forward and six save slots. Saves are ordinary 8 KB files, the same as emulators use.
 - Rokusho Version and Metabee Version, each with saves of its own.
 - Trades and Robattles with another player, next to you or over the internet, instead of the link cable (experimental,
@@ -135,8 +136,9 @@ Game to the staff roll. On a real console (a New 3DS) only a few minutes of it h
 [report](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues) anything that looks wrong.
 
 If it feels slow, look at `speed.txt` in the game's folder. It is written after each save and when the game is closed:
-the time that a frame takes (it has to stay below 16.7 ms), how many pictures were left out to keep the pace, and gaps in
-the sound. The numbers do not include fast forward. Please add it when you report a problem.
+the time that a frame takes (it has to stay below 16.7 ms), how many pictures were left out to keep the pace, gaps in the
+sound, and on a New 3DS how much of the time the processor ran at its slow and at its fast clock. The numbers do not
+include fast forward. Please add it when you report a problem.
 
 ## What does not work
 

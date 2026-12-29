@@ -77,9 +77,11 @@ static int fight_value(void) {
     return 10001 + (sFrames < 40000 ? (40000 - sFrames) / 8 : 0) + side[0];
 }
 
+int test_way(int from, int to, int columns);
+
 // The buttons for the next frame; false when the Robattle is over or got stuck.
 bool fighter_keys(u32 *keys) {
-    static const u16 dpad[4] = {DPAD_DOWN, DPAD_UP, DPAD_LEFT, DPAD_RIGHT};
+    static const u8 places[6] = {0, 1, 5, 2, 3, 4}; // of the commands on the bottom screen
     u32 sub = gGameSubState;
     int command, cursor;
 
@@ -120,7 +122,7 @@ bool fighter_keys(u32 *keys) {
     command = sFight->commands[sFight->count - 1];
     if (sub == ST_RING) {
         if (!gBattleWork.ringTurning)
-            *keys = gBattleWork.ringSlot != command / 10 ? press(DPAD_RIGHT, 1, 1) : press(A_BUTTON, 2, 2);
+            *keys = gBattleWork.ringSlot != command / 10 ? press(test_way(places[gBattleWork.ringSlot], places[command / 10], 3), 1, 1) : press(A_BUTTON, 2, 2);
     } else if (sub == ST_PARTS || sub == ST_MEDAFORCE) {
         sPhase = 2;
         cursor = command % 10;
@@ -128,7 +130,7 @@ bool fighter_keys(u32 *keys) {
             sFight->value = FIGHT_STUCK;
             return false;
         }
-        *keys = gBattleWork.partCursor != cursor ? press(dpad[cursor], 2, 2) : press(A_BUTTON, 2, 2);
+        *keys = gBattleWork.partCursor != cursor ? press(test_way((gBattleWork.partCursor + 3) % 4, (cursor + 3) % 4, 2), 2, 2) : press(A_BUTTON, 2, 2);
     }
     return true;
 }

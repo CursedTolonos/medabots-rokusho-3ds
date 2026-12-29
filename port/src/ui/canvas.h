@@ -22,6 +22,7 @@ extern struct PortBottom gUiBottom; // how it is shown
 
 // Runs `draw` as often as needed. all = nothing on the layer is right any more.
 void ui_update(void (*draw)(void), bool all);
+bool ui_changed(void);    // whether that has made a difference: to the layer, or to what lies behind it
 void ui_everywhere(void); // for tests: until the next ui_update, steps are drawn at once
 
 // ---- For use in `draw` ---------------------------------------------------------------------------------------------

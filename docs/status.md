@@ -33,6 +33,41 @@ Drawing, from version 1.2 on: the graphics chip makes the pictures larger and pu
   `make SPEED=1` builds the program that measures this.
 - Real console: version 1.2 was played on a New 3DS XL and works. Not tried: a real old 3DS.
 
+Less work, from version 1.4 on, because a New 3DS got hot after an hour of version 1.3:
+- The game's picture (`port/src/ppu.c`): each line has a key made of all that it is drawn from, and only lines with a new key
+  are drawn. A screen on which nothing is new is not sent to the display again. Rows of tiles are looked up once for their
+  eight lines, and see-through backgrounds are mixed directly instead of being drawn on their own first.
+- The sound chip (`port/src/apu.c`): each channel is calculated for a stretch of up to 64 samples, as nothing but the FIFOs can
+  change within it.
+- Memory (`platform/3ds/gpu.c`): only what the graphics chip reads is written back from the processor's cache. Before, citro3d
+  emptied the whole cache after each picture.
+- The clock (`platform/3ds/main.c`): a New 3DS runs at 268 MHz with its second-level cache, and at 804 MHz only while loading,
+  during fast forward and link play, and for some seconds when a frame takes long. `speed.txt` says how much of the time.
+- Work per frame at 268 MHz without the second core, in Azahar (no cache misses, so nothing of the third and little of the
+  fourth point can be seen there), version 1.3 and now: walking 9.0 and 2.9 ms, Robattles 8.4 and 2.9, menus 8.9 and 5.1.
+- PC build: 309 recordings and scripts of Rokusho Version (5.6 million frames) and 77 of Metabee Version (700,000 frames) give
+  the same pictures and states as version 1.3, frame by frame, and the lines that are handed to the graphics chip were always
+  all that had changed. 78 recordings (700,000 frames) have the same sound, sample by sample.
+- Azahar: 90 pictures of both screens, taken while a script went through the title, menus, the field and a Robattle, are the
+  same as those of version 1.3 dot by dot, apart from the version number; so are the states and the sound. The clock went up
+  and down as it should; whether it does on a console, an emulator cannot tell.
+- First try of a test version on a real New 3DS (2026-12-29): it did not seem to get hot. 67 of 100 frames ran at the slow clock
+  with 4.6 ms of work, but 4,387 of 50,278 frames were late with hardly any work, so as many pictures were left out.
+- The reason, which was in the older versions too: before drawing, the port waited for the top screen's refresh until both
+  screens showed their last picture, but each screen changes at its own refresh. When the bottom one came later, the wait was a
+  frame too long, and the clock control took it for work. Now it looks at both screens every quarter of a millisecond, and
+  waiting does not speed up the clock. In Azahar, where both screens refresh together, a bottom screen that is 1 ms late was
+  simulated: 1,604 of 3,199 frames late before, 10 now, and also 10 with 4, 8 and 12 ms.
+- `speed.txt` of the version with this change from the same console: 14 of 17,392 frames late, none of them with little work;
+  76 of 100 frames at the slow clock with 4.3 ms of work.
+
+The +Control Pad in Robattles, from version 1.4 on (`steer` in `port/src/ui/touch.c`): the game has its commands on a ring and
+the choices of Medaparts and Medaforce on a cross, but the bottom screen shows blocks of buttons. Up to version 1.3 the
+directions still fitted the ring and the cross, so Left led to the right arm at the top right. Now a direction leads to the
+button that lies there, and Left and Right also choose between Yes and No where these are side by side. The game gets the
+direction that it expects, as with touch, so consoles with older versions can still be linked. Checked with 3,792 random
+presses against a model of the blocks. Recordings of button presses from before need a build with `EXTRA=-DGBA_DIRECTIONS`.
+
 Two games, from version 1.3 on: the decompilation is the one of Rokusho Version. Compared with it, 3,534 of the 3,552 functions
 of Metabee Version are the same apart from addresses; the others differ in constants (title screen, intro, the Medabots Weekly
 lecture, the first Medabot), which `METABEE` in `port/include/version.h` chooses. Memory, saves and the link are the same. The

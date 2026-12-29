@@ -47,6 +47,19 @@ static struct Pattern {
     C3D_Tex tex;
 } sPatterns[2];
 
+// ---- Memory ----------------------------------------------------------------------------------------------------------
+// The chip does not see what is only in the processor's cache. The library would empty the whole cache after each picture,
+// and the processor would have to fetch everything again. So here just what the chip reads is written back: the command
+// lists, the vertices and the uploads. The rest of the linear memory is only ever touched by the chip.
+
+static bool sFlushAll = true; // for the first picture, and when something new was made
+static u32 *sCommands;        // where this picture's command lists begin
+
+static void flush(const void *from, const void *to) {
+    if (!sFlushAll && from < to)
+        GSPGPU_FlushDataCache(from, (const u8 *)to - (const u8 *)from);
+}
+
 // ---- Shapes ----------------------------------------------------------------------------------------------------------
 
 #define STRIPS (2 * (FIELD_W + GBA_H) / 2 + (GBA_W + GBA_H) / 3 + 2)
@@ -185,11 +198,13 @@ static void to_texture(C3D_Tex *tex, u16 *upload, int w, int h) {
 }
 
 // The same for a picture without clear dots: nothing looks at bit 0. In groups of 8 dots, which the stride has room for.
-static void upload_picture(int which, const uint16_t *px, int stride, int width) {
-    u32 *out = (u32 *)sViewUpload[which];
+// The lines outside [from, to) are there already.
+static void upload_picture(int which, const uint16_t *px, int stride, int width, int from, int to) {
+    u32 *out = (u32 *)(sViewUpload[which] + from * TEX_W);
     int x, y;
 
-    for (y = 0; y < GBA_H; y++, px += stride, out += TEX_W / 2) {
+    px += from * stride;
+    for (y = from; y < to; y++, px += stride, out += TEX_W / 2) {
         const u32 *in = (const u32 *)px;
         for (x = 0; x < width / 2; x += 4) {
             u32 a = in[x], b = in[x + 1], c = in[x + 2], d = in[x + 3];
@@ -199,6 +214,7 @@ static void upload_picture(int which, const uint16_t *px, int stride, int width)
             out[x + 3] = d << 1;
         }
     }
+    flush(sViewUpload[which] + from * TEX_W, sViewUpload[which] + to * TEX_W);
     to_texture(&sView, sViewUpload[which], TEX_W, GBA_H);
 }
 
@@ -227,6 +243,7 @@ static struct Pattern *pattern(const struct PortBottom *b) {
     convert(upload, w, b->pattern, b->pattern_w, b->pattern_w, b->pattern_h);
     C3D_TexSetFilter(&p->tex, GPU_NEAREST, GPU_NEAREST);
     to_texture(&p->tex, upload, w, h);
+    sFlushAll = true;
     p->px = b->pattern;
     return p;
 }
@@ -245,7 +262,7 @@ static void enlarge(C3D_RenderTarget *target, struct Range across, struct Range 
 static void draw_top(const struct PortTop *top) {
     bool wide = top->width == FIELD_W;
 
-    upload_picture(0, top->picture, top->stride, top->width);
+    upload_picture(0, top->picture, top->stride, top->width, top->from, top->to);
     if (!wide)
         C3D_RenderTargetClear(sTopTarget, C3D_CLEAR_COLOR, 0, 0);
     enlarge(sTopTarget, sColumns[wide], sLines[wide]);
@@ -288,6 +305,7 @@ static void upload_layer(const struct PortBottom *b) {
         const struct PortArea *a = &b->changed[i];
         int x = a->x & ~1, w = (a->x + a->w - x + 1) & ~1;
         convert(sLayerUpload + a->y * TEX_W + x, TEX_W, b->layer + a->y * PORT_BOTTOM_W + x, PORT_BOTTOM_W, w, a->h);
+        flush(sLayerUpload + a->y * TEX_W, sLayerUpload + (a->y + a->h) * TEX_W);
     }
     if (b->change_count)
         to_texture(&sLayer, sLayerUpload, TEX_W, TEX_H);
@@ -298,7 +316,7 @@ static void draw_bottom(const struct PortBottom *b) {
 
     upload_layer(b);
     if (b->picture) {
-        upload_picture(1, b->picture, b->stride, GBA_W);
+        upload_picture(1, b->picture, b->stride, GBA_W, b->from, b->to);
         enlarge(sBottomTarget, sMenuColumns, sMenuLines);
     } else {
         C3D_FrameDrawOn(sBottomTarget);
@@ -315,7 +333,10 @@ static void draw_bottom(const struct PortBottom *b) {
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
 }
 
-void gpu_wait(void) { C3D_FrameBegin(0); }
+void gpu_wait(void) {
+    C3D_FrameBegin(0);
+    GPUCMD_GetBuffer(&sCommands, NULL, NULL);
+}
 
 void gpu_draw(const struct PortTop *top, const struct PortBottom *bottom) {
     sUsed = sFixed;
@@ -323,7 +344,17 @@ void gpu_draw(const struct PortTop *top, const struct PortBottom *bottom) {
         draw_top(top);
     if (bottom)
         draw_bottom(bottom);
-    C3D_FrameEnd(0);
+    if (sFlushAll) {
+        C3D_FrameEnd(0);
+        sFlushAll = false;
+    } else {
+        // Each upload has ended a command list and begun the next one behind it. The library takes care of the last.
+        u32 *last;
+        GPUCMD_GetBuffer(&last, NULL, NULL);
+        flush(sCommands, last);
+        flush(sVertices + sFixed, sVertices + sUsed);
+        C3D_FrameEnd(GX_CMDLIST_FLUSH);
+    }
 }
 
 void gpu_finish(uint16_t *const shown[2]) {

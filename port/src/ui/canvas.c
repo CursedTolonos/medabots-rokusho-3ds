@@ -135,7 +135,28 @@ static void compare(void) {
         change(sSteps[sNow][i].area);
 }
 
+static u32 behind_key(void) {
+    const struct PortBottom *b = &gUiBottom;
+    u32 key = ui_key(b->shade_count, (u32)(uintptr_t)b->pattern);
+    int i;
+
+    if (b->pattern)
+        key = ui_key(key, b->pattern_x << 16 | b->pattern_y);
+    for (i = 0; i < b->shade_count; i++) {
+        const struct PortShade *s = &b->shades[i];
+        key = ui_key(ui_key(key, s->area.x << 16 | (s->area.y & 0xFFFF)), s->area.w << 16 | (s->area.h & 0xFFFF));
+        key = ui_key(key, s->color << 16 | s->alpha);
+    }
+    return key;
+}
+
+static u32 sBehind;
+static bool sChanged;
+
+bool ui_changed(void) { return sChanged; }
+
 void ui_update(void (*draw)(void), bool all) {
+    u32 before = sBehind;
     int i, y;
 
     sNow = !sNow;
@@ -150,6 +171,8 @@ void ui_update(void (*draw)(void), bool all) {
         change(sWhole);
     else
         compare();
+    sBehind = behind_key();
+    sChanged = gUiBottom.change_count || sBehind != before;
     for (i = 0; i < gUiBottom.change_count; i++) {
         const struct PortArea *c = &gUiBottom.changed[i];
         int x;

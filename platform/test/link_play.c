@@ -97,9 +97,14 @@ static void log_battle(void) {
     test_log("\n");
 }
 
+// The directions that lead from one button to another in a block of them.
+int test_way(int from, int to, int columns) {
+    int x = to % columns - from % columns, y = to / columns - from / columns;
+    return (x > 0 ? RIGHT : x < 0 ? LEFT : 0) | (y > 0 ? DOWN : y < 0 ? UP : 0);
+}
+
 static int fight(void) {
     struct BattleBot *bot = &gBattleBots[gBattleWork.commandBot];
-    static const u8 keys[4] = {DOWN, UP, LEFT, RIGHT};
     static int want;
 
     if (gGameState == MODE0_STATE_ROBATTLE && gGameSubState == 7) {
@@ -110,7 +115,7 @@ static int fight(void) {
         return tap(A);
     }
     if (gGameState == MODE0_STATE_ROBATTLE && gGameSubState == 0x12)
-        return tap(gBattleWork.partCursor == want ? A : keys[want]);
+        return tap(gBattleWork.partCursor == want ? A : test_way((gBattleWork.partCursor + 3) % 4, (want + 3) % 4, 2));
     if (gGameState == MODE0_STATE_ROBATTLE)
         return 0;
     return tap(A); // messages

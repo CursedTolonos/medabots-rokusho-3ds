@@ -19,6 +19,8 @@
 
 static u16 sView[VIEW_STRIDE * GBA_HEIGHT] __attribute__((aligned(4)));
 static int sViewWidth;
+static const struct PpuLines sWhole = {0, GBA_HEIGHT};
+static struct PpuLines sNotShown[2] = {{0, GBA_HEIGHT}, {0, GBA_HEIGHT}}; // lines of sView that are new to a screen: top, bottom
 static struct {
     u16 px[VIEW_STRIDE * GBA_HEIGHT] __attribute__((aligned(4)));
     int width; // 0 = unused
@@ -92,6 +94,8 @@ void screen_sprites(int count) {
 }
 
 static void render(void) {
+    struct PpuLines drawn;
+    int i;
     struct PpuView view = {.out = sView, .stride = VIEW_STRIDE, .width = GBA_WIDTH, .hide_sprites = sHideSprites};
 
     if (sLayout == LAYOUT_HOME && (REG_DISPCNT & 7) == 0) {
@@ -114,7 +118,14 @@ static void render(void) {
     if (sLayout == LAYOUT_BATTLE && battle_menu() && (gGameSubState < 0x28 || gGameSubState >= 0x30))
         view.hide |= 0x300; // in between BG0 has the message of the Aim command
     sViewWidth = view.width;
-    TIMED(SPEED_PICTURE, ppu_render(&view, 1));
+    TIMED(SPEED_PICTURE, drawn = ppu_render(&view));
+    for (i = 0; i < 2 && drawn.to; i++) {
+        struct PpuLines *n = &sNotShown[i];
+        if (!n->to || drawn.from < n->from)
+            n->from = drawn.from;
+        if (drawn.to > n->to)
+            n->to = drawn.to;
+    }
 }
 
 // ---- Output -----------------------------------------------------------------------------------------------
@@ -131,9 +142,11 @@ static struct PortTop sTop; // for a graphics chip
 // Two source pixels become three, in both directions.
 static void show_top(const u16 *view, int width, u16 *top) {
     int columns = width * 3 / 2, left = (TOP_W - columns) / 2, x, y;
+    struct PpuLines lines = view == sView ? sNotShown[0] : sWhole;
 
+    sNotShown[0] = view == sView ? (struct PpuLines){0, 0} : sWhole;
     if (!top) {
-        sTop = (struct PortTop){view, VIEW_STRIDE, width};
+        sTop = (struct PortTop){view, VIEW_STRIDE, width, lines.from, lines.to};
         return;
     }
     if (left > 0) {
@@ -215,7 +228,7 @@ static u16 *sBottomOut;
 
 void screen_refresh(void) { sRefresh = true; }
 void screen_skip(void) {
-    ppu_render(NULL, 0);
+    ppu_render(NULL);
     sSkipped = true;
 }
 
@@ -231,11 +244,10 @@ static void draw_bottom(void) {
 static void enlarge_upper(void) { TIMED(SPEED_MENU_ENLARGE, ui_enlarge(sView, VIEW_STRIDE, sBottom, 0, UI_MENU_H / 2)); }
 static void show_left(void) { TIMED(SPEED_BOTTOM_COPY, show_bottom(sBottomOut, 0, UI_W / 2)); }
 
-static void draw_menu_bottom(void) {
+static void show_menu_bottom(void) {
     platform_run(enlarge_upper);
     TIMED(SPEED_MENU_ENLARGE, ui_enlarge(sView, VIEW_STRIDE, sBottom, UI_MENU_H / 2, UI_MENU_H));
     platform_wait();
-    draw_layer();
     ui_compose(sBottom, true);
     platform_run(show_left);
     TIMED(SPEED_BOTTOM_COPY, show_bottom(sBottomOut, UI_W / 2, UI_W));
@@ -249,8 +261,10 @@ void screen_draw(uint16_t *top, uint16_t *bottom, bool *top_changed, bool *botto
 
     sLayout = screen_layout();
     entered = sLayout != before;
-    // The pattern moves every other frame.
-    *bottom_changed = entered || sRefresh || sLayout == LAYOUT_MENU || (odd = !odd) || touch_changed() || (chip && sSkipped);
+    if (sRefresh)
+        sNotShown[0] = sNotShown[1] = sWhole;
+    // The pattern moves every other frame. The menus have none.
+    *bottom_changed = entered || sRefresh || (sLayout != LAYOUT_MENU && (odd = !odd)) || touch_changed() || (chip && sSkipped);
     sSkipped = false;
     sBottomOut = bottom;
     gUiBottom.picture = sLayout == LAYOUT_MENU ? sView : NULL;
@@ -263,10 +277,15 @@ void screen_draw(uint16_t *top, uint16_t *bottom, bool *top_changed, bool *botto
         if (sRefresh || (entered && !hidden && before != LAYOUT_MENU))
             *top_changed = show_kept(top);
         hidden = false;
-        if (chip)
-            draw_layer();
-        else
-            draw_menu_bottom();
+        draw_layer();
+        *bottom_changed |= ui_changed() || sNotShown[1].to;
+        if (*bottom_changed && !chip)
+            show_menu_bottom();
+        if (*bottom_changed) {
+            gUiBottom.from = sNotShown[1].from;
+            gUiBottom.to = sNotShown[1].to;
+            sNotShown[1] = (struct PpuLines){0, 0};
+        }
     } else {
         // Here the bottom screen does not depend on the game's picture, so both can be drawn at the same time.
         if (*bottom_changed)
@@ -274,9 +293,10 @@ void screen_draw(uint16_t *top, uint16_t *bottom, bool *top_changed, bool *botto
         render();
         if (!(hidden = field_hidden()) || sRefresh) {
             if (!hidden) {
-                TIMED(SPEED_ENLARGE, show_top(sView, sViewWidth, top));
+                *top_changed = sNotShown[0].to;
+                if (*top_changed)
+                    TIMED(SPEED_ENLARGE, show_top(sView, sViewWidth, top));
                 keep_picture();
-                *top_changed = true;
             } else {
                 *top_changed = show_kept(top);
             }

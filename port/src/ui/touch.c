@@ -585,9 +585,11 @@ static void tap_home(int x, int y) {
         press(B_BUTTON);
 }
 
+// What the game wants for each of a command's four choices.
+static const u16 sPartKeys[4] = {DPAD_UP, DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN};
+
 static void tap_battle(int x, int y) {
     enum BattlePanel panel = touch_battle_panel();
-    static const u16 keys[4] = {DPAD_UP, DPAD_LEFT, DPAD_RIGHT, DPAD_DOWN};
     int i;
 
     if (tap_choice(x, y))
@@ -613,8 +615,65 @@ static void tap_battle(int x, int y) {
     for (i = 0; i < 4; i++)
         if (inside(touch_part_rect(i), x, y)) {
             sPressed = i;
-            press(gBattleWork.partCursor == (i + 1) % 4 ? A_BUTTON : keys[i]);
+            press(gBattleWork.partCursor == (i + 1) % 4 ? A_BUTTON : sPartKeys[i]);
         }
+}
+
+// ---- The +Control Pad ----------------------------------------------------------------------------------------------
+
+#define DIRECTIONS (DPAD_LEFT | DPAD_RIGHT | DPAD_UP | DPAD_DOWN)
+
+// Where these directions lead from button i in a block of two rows. There is nothing beyond its edges.
+static int next_button(int i, int columns, u16 keys) {
+    int x = i % columns, y = i / columns;
+    if ((keys & DPAD_LEFT) && x > 0)
+        x--;
+    if ((keys & DPAD_RIGHT) && x < columns - 1)
+        x++;
+    if (keys & DPAD_UP)
+        y = 0;
+    if (keys & DPAD_DOWN)
+        y = 1;
+    return y * columns + x;
+}
+
+// In a Robattle the game has its commands on a ring and the choices below them on a cross, and its directions fit those.
+// The bottom screen shows them as blocks of buttons, so here a direction leads to the button that lies there.
+static u16 steer(u16 buttons) {
+#ifndef GBA_DIRECTIONS // for recordings of button presses that were made before version 1.4
+    static u16 before, taken; // taken: directions that the game does not get to see until they are released
+    enum BattlePanel panel = touch_battle_panel();
+    u16 fresh = buttons & ~before & DIRECTIONS;
+    int from = 0, to;
+
+    before = buttons;
+    taken &= buttons;
+    if (panel != PANEL_IDLE)
+        taken |= buttons & DIRECTIONS;
+    buttons &= ~taken;
+    if (!fresh || sTap)
+        return buttons;
+    if (panel == PANEL_COMMANDS) {
+        while (from < 5 && gCommandOrder[from] != gBattleWork.ringSlot)
+            from++;
+        to = next_button(from, 3, fresh);
+        if (to != from) {
+            gBattleWork.ringSlot = gCommandOrder[to];
+            play_sound_effect(2);
+        }
+    } else if (panel != PANEL_IDLE) {
+        from = (gBattleWork.partCursor + 3) % 4;
+        to = next_button(from, 2, fresh);
+        if (to != from)
+            press(sPartKeys[to]);
+    } else if (touch_choice_open() && screen_layout() != LAYOUT_MENU) { // Yes and No are side by side
+        if ((fresh & DPAD_LEFT) && gGameWork.choiceCursor)
+            press(DPAD_UP);
+        if ((fresh & DPAD_RIGHT) && !gGameWork.choiceCursor)
+            press(DPAD_DOWN);
+    }
+#endif
+    return buttons;
 }
 
 static void select_slot(int slot) {
@@ -684,6 +743,7 @@ uint16_t touch_update(const struct TouchState *touch, uint16_t buttons) {
                 select_slot((gSaveSlot + moves[i].step + SAVE_SLOTS) % SAVE_SLOTS);
     }
     before = buttons;
+    buttons = steer(buttons);
     keys = sTap | sHeld | buttons;
     sTap = 0;
     return keys;

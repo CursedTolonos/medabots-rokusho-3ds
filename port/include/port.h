@@ -7,7 +7,7 @@
 
 #include "version.h"
 
-#define PORT_VERSION "1.3"
+#define PORT_VERSION "1.4"
 
 #ifdef __cplusplus
 extern "C" {
@@ -94,11 +94,12 @@ struct PortShade {
 struct PortTop { // 1 1/2 times the size, in the middle; bit 15 has no meaning
     const uint16_t *picture;
     int stride, width; // width: even; the height is GBA_HEIGHT
+    int from, to;      // the lines [from, to) of this picture are not the same as last time
 };
 struct PortBottom {
     // Behind the layer: the game's picture, 320x213 from the upper left corner, or a pattern that repeats itself.
     const uint16_t *picture; // or NULL
-    int stride;
+    int stride, from, to;    // as in struct PortTop
     const uint16_t *pattern;
     int pattern_w, pattern_h, pattern_x, pattern_y; // x, y: its dot in the upper left corner
     struct PortShade shades[PORT_SHADES];           // one after the other, only on what is behind the layer
