@@ -33,7 +33,11 @@ Drawing, from version 1.2 on: the graphics chip makes the pictures larger and pu
   `make SPEED=1` builds the program that measures this.
 - Real console: version 1.2 was played on a New 3DS XL and works.
 - Real old 3DS: a player's `speed.txt` of version 1.3 (issue 1) has 84,050 frames, about 23 minutes, with 2,724 pictures left
-  out: about 58 of 60 a second. The sound had 28 gaps, the longest 401 ms. Not tried there yet: version 1.4.
+  out: about 58 of 60 a second. The sound had 28 gaps; the longest frame took 401 ms.
+- The same player's `speed.txt` of version 1.4 has 50,743 frames, about 14 minutes, with 198 pictures left out: 59.8 of 60 a
+  second. The sound had 6 gaps; the longest frame took 126 ms. The work per frame was 4.8 ms of 16.7, without a second core.
+  This cannot be compared with the 16.7 ms that version 1.3 gives: up to then the time spent waiting for the display was
+  counted as work. The player also says that the +Control Pad works in Robattles now.
 
 Less work, from version 1.4 on, because a New 3DS got hot after an hour of version 1.3:
 - The game's picture (`port/src/ppu.c`): each line has a key made of all that it is drawn from, and only lines with a new key

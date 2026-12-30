@@ -35,8 +35,8 @@ or in the downloads. The port reads them from your ROM each time it starts.
 You need a console of the 3DS family with custom firmware (Luma3DS) or the Homebrew Launcher:
 
 - **New 3DS, New 3DS XL, New 2DS XL**: runs best here.
-- **3DS, 3DS XL, 2DS**: works too, from version 1.2 on. On a player's older 3DS, version 1.3 showed about 58 of 60 pictures
-  a second. It has been tested less there than on a New 3DS, so please
+- **3DS, 3DS XL, 2DS**: works too, from version 1.2 on. On a player's older 3DS, version 1.4 showed 59.8 of 60 pictures
+  a second (version 1.3: about 58). It has been tested less there than on a New 3DS, so please
   [tell how it goes](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues), with `speed.txt` from the game's folder.
 
 1. Download the `.zip` from the releases page and copy the folders inside `sd-card` to the root of the SD card.
