@@ -83,6 +83,9 @@ be heard. Three things took that long on an old 3DS:
   complete afterwards, byte for byte the one of the PC build. If the card refuses it, the old save stays and `log.txt` says so.
 - `speed.txt` now lists the eight longest frames and the first eight gaps in the sound, with what the game was doing. Fast
   forward and the start no longer count as gaps, so the number is lower than in version 1.4 for that reason too.
+- PC build: 422 recordings and scripts (13.8 million frames, 1 million of them of Metabee Version) give the same pictures,
+  states, sound and saves as version 1.4. With the change to the TOWN MAP button described below, 415 of them (12.1 million
+  frames) were compared again: only that button looks different, and a recording that stopped version 1.4 now goes on.
 - Not measured on a real console yet.
 
 The TOWN MAP button, up to version 1.4: 27 areas are not on the Town Map (the river, the sewer, the Rubberobo base, the ant
