@@ -100,14 +100,19 @@ static inline void fill_line(u16 *line, int width, u32 color) { // the lines hav
 
 static inline void clear_line(u16 *line, int width) { fill_line(line, width, CLEAR); }
 
+// The first column from "from" on where a block of the mosaic begins. They are counted from the GBA screen's left edge. In
+// whole blocks, because the 3DS has no instruction to divide with.
+static inline int first_block(int from, int x0, int size) {
+    int x = from + x0;
+    return x <= 0 ? -x0 : from + (size - 1 - (x - 1) % size);
+}
+
 static void mosaic_line(u16 *line, int x0, int width, int size) {
-    int c;
+    int start, c;
     if (size > 1)
-        for (c = 0; c < width; c++) {
-            int x = c + x0;
-            if (x > 0 && x % size && c >= x % size)
-                line[c] = line[c - x % size];
-        }
+        for (start = first_block(0, x0, size); start < width; start += size)
+            for (c = start + 1; c < start + size && c < width; c++)
+                line[c] = line[start];
 }
 
 // The line of a text background's map that is shown in the picture's line y.
@@ -456,15 +461,14 @@ static int draw_sprites(int y, u32 dispcnt, const struct PpuView *view) {
 #undef PUT
         if ((a0 & 0x1000) && mode != 2) {
             int size = ((IO16(0x4C) >> 8) & 15) + 1;
+            int start;
             if (size > 1)
-                for (c = from; c < to; c++) {
-                    int x = c + view->x0, back = x > 0 ? x % size : 0;
-                    if (back && c - back >= from) {
-                        sObjColor[c] = sObjColor[c - back];
-                        sObjPrio[c] = sObjPrio[c - back];
-                        sObjSemi[c] = sObjSemi[c - back];
+                for (start = first_block(from, view->x0, size); start < to; start += size)
+                    for (c = start + 1; c < start + size && c < to; c++) {
+                        sObjColor[c] = sObjColor[start];
+                        sObjPrio[c] = sObjPrio[start];
+                        sObjSemi[c] = sObjSemi[start];
                     }
-                }
         }
     }
     return result;
@@ -624,6 +628,31 @@ static void draw_layer(int bg, int y, u16 *out, const struct PpuView *view, bool
         draw_text_bg_mixed(row, line, out, sBgColors[mark], evb);
 }
 
+// A background's line in sBgLine, with its mosaic. The lines of one block of it are the same, and drawn once.
+static struct {
+    int line; // of the map, -1 = something else is in sBgLine
+    u32 cnt, hofs, mosaic;
+} sMosaic[4];
+
+static u16 *take_layer(int bg, int y, const struct PpuView *view, bool affine) {
+    u32 cnt = IO16(8 + bg * 2), hofs = IO16(0x10 + bg * 4), mosaic = IO16(0x4C);
+    int line = affine || !(cnt & 0x40) ? -1 : text_line(bg, y);
+    u16 *l = sBgLine[bg];
+
+    if (line >= 0 && sMosaic[bg].line == line && sMosaic[bg].cnt == cnt && sMosaic[bg].hofs == hofs &&
+        sMosaic[bg].mosaic == mosaic)
+        return l;
+    sMosaic[bg].line = line;
+    sMosaic[bg].cnt = cnt;
+    sMosaic[bg].hofs = hofs;
+    sMosaic[bg].mosaic = mosaic;
+    clear_line(l, view->width);
+    draw_layer(bg, y, l, view, affine, false, -1);
+    if (cnt & 0x40)
+        mosaic_line(l, view->x0, view->width, (mosaic & 15) + 1);
+    return l;
+}
+
 // The usual blending: some layers are mixed with what is below them, and none of those is itself below another
 // one. Then the colours below are always unmixed, and one pass from back to front is enough. Bit 15 of a pixel
 // says that it must not be mixed with; the output ignores that bit.
@@ -638,7 +667,7 @@ static void paint_blended(int y, const struct Line *line, u16 *out, const struct
             int bg = line->order[i];
             bool affine = mode && bg >= 2, mosaic = IO16(8 + bg * 2) & 0x40, mixed = over & (1 << bg);
             u32 mark = under & (1 << bg) ? 0 : CLEAR;
-            u16 *l = sBgLine[bg];
+            const u16 *l;
 
             if (!affine && !mosaic) {
                 if (mixed)
@@ -646,10 +675,7 @@ static void paint_blended(int y, const struct Line *line, u16 *out, const struct
                 draw_layer(bg, y, out, view, false, mark, mixed ? (int)evb : -1);
                 continue;
             }
-            clear_line(l, width);
-            draw_layer(bg, y, l, view, affine, false, -1);
-            if (mosaic)
-                mosaic_line(l, view->x0, width, (IO16(0x4C) & 15) + 1);
+            l = take_layer(bg, y, view, affine);
             for (c = 0; c < width; c++) {
                 u32 p = l[c];
                 if (!(p & CLEAR))
@@ -731,10 +757,7 @@ static void render_line(int y, const struct PpuView *view) {
                     bg = line.order[i];
                     affine = mode && bg >= 2;
                     if (!affine && (IO16(8 + bg * 2) & 0x40)) {
-                        u16 *l = sBgLine[bg];
-                        clear_line(l, width);
-                        draw_layer(bg, y, l, view, false, false, -1);
-                        mosaic_line(l, x0, width, (IO16(0x4C) & 15) + 1);
+                        const u16 *l = take_layer(bg, y, view, false);
                         for (c = 0; c < width; c++)
                             if (!(l[c] & CLEAR))
                                 out[c] = l[c];
@@ -757,13 +780,8 @@ static void render_line(int y, const struct PpuView *view) {
         }
     }
 
-    for (i = 0; i < line.count; i++) {
-        bg = line.order[i];
-        clear_line(sBgLine[bg], width);
-        draw_layer(bg, y, sBgLine[bg], view, mode && bg >= 2, false, -1);
-        if (IO16(8 + bg * 2) & 0x40)
-            mosaic_line(sBgLine[bg], x0, width, (IO16(0x4C) & 15) + 1);
-    }
+    for (i = 0; i < line.count; i++)
+        take_layer(line.order[i], y, view, mode && line.order[i] >= 2);
 
     if (!windows) {
         paint_effects(&line, out, 0, width, 0x3F);
@@ -1000,7 +1018,7 @@ struct PpuLines ppu_render(const struct PpuView *view) {
     if (view) {
         take_colors();
         for (i = 0; i < 4; i++)
-            sRows[i].row = -1;
+            sRows[i].row = sMosaic[i].line = -1;
         collect_sprites(view);
         all = !find_new(view);
     }

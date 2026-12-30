@@ -24,7 +24,7 @@ bool home_entry_enabled(int entry) {
     if (!gFieldWork.medawatch_enabled)
         return false;
     if (entry == HOME_TOWN_MAP)
-        return get_item_quantity_by_id(0) != 0;
+        return get_item_quantity_by_id(0) != 0 && item_get_use_result(0) == 1; // some areas are not on it
     if (entry == HOME_VEHICLE) {
         for (i = 0; i < 4; i++)
             if (vehicle_check_usable(i) != VEHICLE_NOT_OWNED)

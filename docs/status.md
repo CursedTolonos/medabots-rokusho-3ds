@@ -67,6 +67,30 @@ Less work, from version 1.4 on, because a New 3DS got hot after an hour of versi
 - `speed.txt` of the version with this change from the same console: 14 of 17,392 frames late, none of them with little work;
   76 of 100 frames at the slow clock with 4.3 ms of work.
 
+Fewer stutters and gaps in the sound, from version 1.5 on. The sound that is queued lasts about 58 ms, so a longer frame can
+be heard. Three things took that long on an old 3DS:
+- Saving (`platform/3ds/main.c`): five steps on the SD card, during which the game stood still. Now a thread writes the save
+  and the game goes on. Whatever needs a file meanwhile waits for it, and so do the HOME Menu, sleep mode and closing the game.
+- Entering an area (`port/src/ui/area_map.c`): the whole area map is drawn in one frame. Now it is made from squares of 8x8
+  dots, and a square that was seen before is copied.
+- The start of a Robattle (`port/src/ppu.c`): the picture dissolves into blocks, and this took a division for each dot of
+  four backgrounds, which the 3DS's processor has no instruction for. Now each block is filled at once, and the lines of a
+  block are drawn once.
+- Azahar, old 3DS mode, longest frame of each, version 1.4's way and now: entering an area 83 and 22 ms, the start of a
+  Robattle 51 and less than 14 ms. Azahar's SD card answers at once; with 25 ms added to each step, a save took 351 ms and
+  left a gap in the sound, and now neither it nor any other frame near it is among the longest eight (13 ms).
+- Also in Azahar, with a slow card: a save that is still being written when the game is closed or the HOME Menu opens is
+  complete afterwards, byte for byte the one of the PC build. If the card refuses it, the old save stays and `log.txt` says so.
+- `speed.txt` now lists the eight longest frames and the first eight gaps in the sound, with what the game was doing. Fast
+  forward and the start no longer count as gaps, so the number is lower than in version 1.4 for that reason too.
+- Not measured on a real console yet.
+
+The TOWN MAP button, up to version 1.4: 27 areas are not on the Town Map (the river, the sewer, the Rubberobo base, the ant
+colony and the Kodine Kingdom). The game's item menu refuses the map there, but the button on the bottom screen opened it, and
+the program read a name that does not exist and stopped. Version 1.5 asks the game's own rule (`item_get_use_result`), so the
+button is dark there, and also while a scene forbids the map. On the PC build a tap on the button was tried in all 190 areas of
+both games: version 1.4 stopped in these 27, version 1.5 in none, and the map opens in the 160 areas where the game allows it.
+
 The +Control Pad in Robattles, from version 1.4 on (`steer` in `port/src/ui/touch.c`): the game has its commands on a ring and
 the choices of Medaparts and Medaforce on a cross, but the bottom screen shows blocks of buttons. Up to version 1.3 the
 directions still fitted the ring and the cross, so Left led to the right arm at the top right. Now a direction leads to the

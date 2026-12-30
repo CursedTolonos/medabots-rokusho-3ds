@@ -139,8 +139,9 @@ Game to the staff roll. On a real console (a New 3DS) only a few minutes of it h
 
 If it feels slow, look at `speed.txt` in the game's folder. It is written after each save and when the game is closed:
 the time that a frame takes (it has to stay below 16.7 ms), how many pictures were left out to keep the pace, gaps in the
-sound, and on a New 3DS how much of the time the processor ran at its slow and at its fast clock. The numbers do not
-include fast forward. Please add it when you report a problem.
+sound, and on a New 3DS how much of the time the processor ran at its slow and at its fast clock. From version 1.5 on it also
+says where in the game the longest frames and the gaps were. The numbers do not include fast forward. Please add it when you
+report a problem.
 
 ## What does not work
 

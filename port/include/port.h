@@ -7,7 +7,7 @@
 
 #include "version.h"
 
-#define PORT_VERSION "1.4"
+#define PORT_VERSION "1.5"
 
 #ifdef __cplusplus
 extern "C" {

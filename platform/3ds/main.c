@@ -28,12 +28,16 @@ bool test_paced(void);
 void test_draw_begins(void);
 bool test_frame_ends(uint16_t *const shown[2], struct PortInput *input);
 void test_sound(const int16_t *samples, int frames);
+bool test_save_thread(void);
+void test_card(void);
 #else
 #define TESTING 0
 #define UNPACED 0
 #define test_draw_begins()
 #define test_frame_ends(shown, input) true
 #define test_sound(samples, frames)
+#define test_save_thread() true
+#define test_card()
 #endif
 
 void screen_refresh(void); // port/src/ui/screen.h
@@ -74,11 +78,19 @@ static int sLeftOut;
 static bool sFast, sFastLocked, sDrawn;
 static unsigned sWritten;       // frames since the speed test's file was written
 static uint16_t *sShown[2]; // the buffers last sent to the display
-static struct { // for speed.txt, without fast forward
+#define MOMENTS 8
+struct Moment { // a frame and the game's state before and after it
+    unsigned frame;
+    u64 work;
+    int from[3], to[3];
+};
+static struct Stats { // for speed.txt, without fast forward
     // frames and busy: at the slow clock, at the fast one; late_waiting: late without much work
     unsigned frames[2], left_out, late, late_waiting, sound_gaps;
     u64 began, waited, busy[2], longest;
+    struct Moment slow[MOMENTS], gaps[MOMENTS]; // the longest frames, the longest one first; the first gaps
 } sStats;
+static struct Moment sMoment; // the last frame
 
 static void waited(u64 since) { // for the display or the graphics chip: not work
     sStats.waited += svcGetSystemTick() - since;
@@ -224,6 +236,20 @@ static void show(gfxScreen_t screen, u32 size) {
     sSwapped = sRefreshes;
 }
 
+static void note_moment(u64 work) {
+    int i;
+
+    memcpy(sMoment.from, sMoment.to, sizeof(sMoment.from));
+    port_get_state(sMoment.to);
+    sMoment.frame = sStats.frames[0] + sStats.frames[1];
+    sMoment.work = work;
+    if (work <= sStats.slow[MOMENTS - 1].work)
+        return;
+    for (i = MOMENTS - 1; i > 0 && sStats.slow[i - 1].work < work; i--)
+        sStats.slow[i] = sStats.slow[i - 1];
+    sStats.slow[i] = sMoment;
+}
+
 static void wait_for_turn(void) {
     u64 busy = svcGetSystemTick() - sStats.began;
 
@@ -238,6 +264,7 @@ static void wait_for_turn(void) {
         sStats.busy[sQuick] += busy;
         if (busy > sStats.longest)
             sStats.longest = busy;
+        note_moment(busy);
         if ((s32)(sRefreshes - sDue) > 0) {
             sStats.late++;
             sStats.late_waiting += busy < TIGHT;
@@ -256,22 +283,34 @@ static void wait_for_turn(void) {
         gspWaitForVBlank();
 }
 
-static void write_stats(void) {
+static void write_moment(FILE *f, const struct Moment *m) {
+    fprintf(f, "  %.1f ms, state %d.%d.%d to %d.%d.%d, frame %u\n", m->work / CPU_TICKS_PER_MSEC, m->from[0], m->from[1], m->from[2],
+            m->to[0], m->to[1], m->to[2], m->frame);
+}
+
+static void write_stats(const struct Stats *stats) {
     static const char *const clocks[2] = {"slow clock", "fast clock"};
-    unsigned frames = sStats.frames[0] + sStats.frames[1];
+    unsigned frames = stats->frames[0] + stats->frames[1], gap;
     FILE *f = SPEED_TESTING ? NULL : frames ? fopen(FOLDER "/speed.txt", "w") : NULL;
     int i;
 
     if (!f)
         return;
     fprintf(f, "version: " PORT_VERSION "\nframes: %u\npictures left out: %u\nlate frames: %u, %u of them with little work\nsound gaps: %u\n",
-            frames, sStats.left_out, sStats.late, sStats.late_waiting, sStats.sound_gaps);
+            frames, stats->left_out, stats->late, stats->late_waiting, stats->sound_gaps);
     for (i = 0; i < 2; i++)
-        if (sClocks && sStats.frames[i])
-            fprintf(f, "%s: %.1f of 100 frames, work %.1f ms of 16.7\n", clocks[i], sStats.frames[i] * 100.0 / frames,
-                    sStats.busy[i] / sStats.frames[i] / CPU_TICKS_PER_MSEC);
+        if (sClocks && stats->frames[i])
+            fprintf(f, "%s: %.1f of 100 frames, work %.1f ms of 16.7\n", clocks[i], stats->frames[i] * 100.0 / frames,
+                    stats->busy[i] / stats->frames[i] / CPU_TICKS_PER_MSEC);
     fprintf(f, "work per frame: %.1f ms of 16.7, longest %.1f ms\nsecond core: %s\n",
-            (sStats.busy[0] + sStats.busy[1]) / frames / CPU_TICKS_PER_MSEC, sStats.longest / CPU_TICKS_PER_MSEC, helper_runs() ? "yes" : "no");
+            (stats->busy[0] + stats->busy[1]) / frames / CPU_TICKS_PER_MSEC, stats->longest / CPU_TICKS_PER_MSEC, helper_runs() ? "yes" : "no");
+    fprintf(f, "longest frames:\n");
+    for (i = 0; i < MOMENTS && stats->slow[i].work; i++)
+        write_moment(f, &stats->slow[i]);
+    if (stats->sound_gaps)
+        fprintf(f, "sound gaps after:\n");
+    for (gap = 0; gap < MOMENTS && gap < stats->sound_gaps; gap++)
+        write_moment(f, &stats->gaps[gap]);
     fclose(f);
 }
 
@@ -405,6 +444,8 @@ int platform_audio_frames(void) {
 }
 
 void platform_audio_submit(const int16_t *samples, int frames) {
+    static bool playing; // at the normal speed
+
     test_sound(samples, frames);
     if (!sSamples)
         return;
@@ -412,6 +453,7 @@ void platform_audio_submit(const int16_t *samples, int frames) {
         static int16_t fast[BUFFER_FRAMES * 2];
         static int count;
         int i, k;
+        playing = false;
         for (i = 0; i + FAST_FORWARD <= frames && count < BUFFER_FRAMES; i += FAST_FORWARD, count++) {
             int l = 0, r = 0;
             for (k = 0; k < FAST_FORWARD; k++) {
@@ -429,18 +471,28 @@ void platform_audio_submit(const int16_t *samples, int frames) {
     }
     if (queued_frames() == 0) { // starting, or the queue ran dry
         queue_samples(NULL, BUFFER_FRAMES);
-        sStats.sound_gaps++;
+        if (playing) {
+            if (sStats.sound_gaps < MOMENTS)
+                sStats.gaps[sStats.sound_gaps] = sMoment;
+            sStats.sound_gaps++;
+        }
     }
+    playing = sStats.frames[0] + sStats.frames[1] > 60; // the first second has no sound yet
     queue_samples(samples, frames);
 }
 
 // ---- Input and the frame ---------------------------------------------------------------------------------------------
+
+void files_free(void);
+static void look_at_save(void);
 
 static aptHookCookie sAptHook;
 static bool sBack;
 
 static void on_apt(APT_HookType type, void *arg) {
     (void)arg;
+    if (type == APTHOOK_ONSUSPEND || type == APTHOOK_ONSLEEP || type == APTHOOK_ONEXIT)
+        files_free(); // the console may be switched off now
     if (type == APTHOOK_ONRESTORE || type == APTHOOK_ONWAKEUP) {
         screen_refresh();
         speed_stay_slow();
@@ -502,6 +554,7 @@ bool platform_frame(bool top_changed, bool bottom_changed, struct PortInput *inp
         TIMED(SPEED_SHOW, show(GFX_BOTTOM, 320 * 240 * 2));
     if (!UNPACED)
         wait_for_turn();
+    look_at_save();
     if (!main_loop())
         return false;
     sStats.began = svcGetSystemTick();
@@ -530,6 +583,24 @@ bool platform_link_wait(void) {
 }
 
 // ---- Files --------------------------------------------------------------------------------------------------------------
+// To write a save takes the SD card longer than the sound that is queued lasts. A thread does it, so the game and its music go
+// on. Only one thread at a time may use files, because libctru has one buffer for their paths: what needs a file while a save
+// is being written waits for it in files_free.
+
+static struct { // the save that is being written
+    int slot;
+    uint8_t data[SAVE_SIZE];
+    struct Stats stats;
+    volatile bool failed;
+} sSave;
+static Thread sWriter;
+static LightEvent sWriteSave, sSaveWritten;
+static volatile bool sWriterEnds;
+
+void files_free(void) {
+    if (sWriter && threadGetCurrent() != sWriter)
+        LightEvent_Wait(&sSaveWritten);
+}
 
 static const char *const sGames[GAME_VERSIONS] = {[GAME_ROKUSHO] = "rokusho", [GAME_METABEE] = "metabee"};
 
@@ -557,6 +628,7 @@ static bool read_file(const char *path, void *data, size_t size) { // in one pie
 void platform_save_read(int slot, uint8_t *data, int size) {
     char path[96];
 
+    files_free();
     save_path(path, sizeof(path), slot, "sav");
     if (read_file(path, data, size))
         return;
@@ -565,36 +637,98 @@ void platform_save_read(int slot, uint8_t *data, int size) {
         memset(data, 0xFF, size);
 }
 
-static void slot_file(bool write);
+static void write_slot(int slot);
 
-void platform_save_write(int slot, const uint8_t *data, int size) {
+static void write_save(void) {
     char path[96], temporary[96];
     bool written = false;
     FILE *f;
 
-    if (SPEED_TESTING) // leaves the player's saves alone
-        return;
-    save_path(path, sizeof(path), slot, "sav");
-    save_path(temporary, sizeof(temporary), slot, "tmp");
+    save_path(path, sizeof(path), sSave.slot, "sav");
+    save_path(temporary, sizeof(temporary), sSave.slot, "tmp");
     f = fopen(temporary, "wb");
     if (f) {
-        written = fwrite(data, 1, size, f) == (size_t)size;
+        written = fwrite(sSave.data, 1, SAVE_SIZE, f) == SAVE_SIZE;
         written = fclose(f) == 0 && written;
     }
+    test_card();
     if (!written) {
-        platform_log("save %d could not be written", slot + 1);
+        sSave.failed = true;
         return;
     }
     remove(path);
+    test_card();
     rename(temporary, path);
-    slot_file(true);
-    write_stats();
+    test_card();
+    write_slot(sSave.slot);
+    test_card();
+    write_stats(&sSave.stats);
+    test_card();
+}
+
+static void writer_main(void *arg) {
+    (void)arg;
+    for (;;) {
+        LightEvent_Wait(&sWriteSave);
+        if (sWriterEnds)
+            return;
+        write_save();
+        LightEvent_Signal(&sSaveWritten);
+    }
+}
+
+static void writer_start(void) {
+    s32 priority = 0x30;
+
+    if (!test_save_thread())
+        return;
+    LightEvent_Init(&sWriteSave, RESET_ONESHOT);
+    LightEvent_Init(&sSaveWritten, RESET_STICKY);
+    LightEvent_Signal(&sSaveWritten);
+    svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
+    sWriter = threadCreate(writer_main, NULL, 0x8000, priority - 1, -2, false); // ahead of the game, but it mostly waits
+}
+
+static void writer_stop(void) {
+    if (!sWriter)
+        return;
+    files_free();
+    sWriterEnds = true;
+    LightEvent_Signal(&sWriteSave);
+    threadJoin(sWriter, U64_MAX);
+    threadFree(sWriter);
+    sWriter = NULL;
+}
+
+void platform_save_write(int slot, const uint8_t *data, int size) {
+    if (SPEED_TESTING) // leaves the player's saves alone
+        return;
+    files_free();
+    sSave.slot = slot;
+    memcpy(sSave.data, data, size < SAVE_SIZE ? size : SAVE_SIZE);
+    sSave.stats = sStats;
+    if (!sWriter) {
+        write_save();
+        return;
+    }
+    LightEvent_Clear(&sSaveWritten);
+    LightEvent_Signal(&sWriteSave);
+}
+
+static void look_at_save(void) { // whether it could be written
+    if (!sSave.failed)
+        return;
+    sSave.failed = false;
+    platform_log("save %d could not be written", sSave.slot + 1);
 }
 
 void platform_log(const char *format, ...) {
     static bool begun;
-    FILE *f = fopen(FOLDER "/log.txt", "a");
+    FILE *f;
     va_list args;
+
+    files_free();
+    f = fopen(FOLDER "/log.txt", "a");
     if (!f)
         return;
     if (!begun)
@@ -607,19 +741,31 @@ void platform_log(const char *format, ...) {
     fclose(f);
 }
 
-static void slot_file(bool write) { // which slot of this game was used last
+static const char *slot_path(void) { // the file that says which slot of this game was used last
+    return METABEE ? FOLDER "/slot-metabee.txt" : FOLDER "/slot.txt";
+}
+
+static void write_slot(int slot) {
+    FILE *f = SPEED_TESTING ? NULL : fopen(slot_path(), "w");
+    if (!f)
+        return;
+    fprintf(f, "%d\n", slot + 1);
+    fclose(f);
+}
+
+static void open_last_slot(void) {
     char text[8] = "";
-    const char *path = METABEE ? FOLDER "/slot-metabee.txt" : FOLDER "/slot.txt";
-    FILE *f = SPEED_TESTING && write ? NULL : fopen(path, write ? "w" : "r");
-    if (write && f)
-        fprintf(f, "%d\n", gSaveSlot + 1);
-    if (!write) {
-        if (f && !fgets(text, sizeof(text), f))
+    FILE *f = fopen(slot_path(), "r");
+    int i;
+
+    if (f) {
+        if (!fgets(text, sizeof(text), f))
             text[0] = 0;
-        save_open(atoi(text) - 1);
-    }
-    if (f)
         fclose(f);
+    }
+    save_open(atoi(text) - 1);
+    for (i = 0; i < SAVE_SLOTS; i++) // now, and not when the title menu shows them and its music plays
+        save_info(i);
 }
 
 // ROMs, saves and notes in the folder of the older versions move over, so that nobody has to look for them. A file that is
@@ -784,19 +930,23 @@ int main(void) {
     aptHook(&sAptHook, on_apt, NULL);
     count_refreshes(); // after gpu_start, which takes the interrupt too
     helper_start();
+    writer_start();
     clock_start();
 
     game = both ? choose_game(gGameVersion) : gGameVersion;
     status = game == gGameVersion || game == GAME_VERSIONS ? ROM_OK : load_rom(game, false);
     if (status == ROM_OK && game != GAME_VERSIONS) {
         remember_game();
-        slot_file(false);
+        open_last_slot();
         port_run();
         link_exit();
-        slot_file(true);
-        write_stats();
+        files_free();
+        look_at_save();
+        write_slot(gSaveSlot);
+        write_stats(&sStats);
         speed_write(FOLDER "/speed-test.txt", PORT_VERSION, sStats.sound_gaps);
     }
+    writer_stop();
     helper_stop();
     gspSetEventCallback(GSPGPU_EVENT_VBlank0, NULL, NULL, false);
     clock_stop();

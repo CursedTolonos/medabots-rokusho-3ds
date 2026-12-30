@@ -5,6 +5,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../net/internet.h"
@@ -19,10 +20,12 @@ static int sFrame, sFrames = 1000;
 static u64 sBegan, sDrawing, sLongest, sStarted;
 static FILE *sLog;
 void test_link_report(void);
+void files_free(void);
 
 static void shot(const char *name) {
     char path[128];
     FILE *f;
+    files_free();
     snprintf(path, sizeof(path), TEST "%s.raw", name);
     f = fopen(path, "wb");
     gpu_finish(sShown);
@@ -78,6 +81,27 @@ bool test_paced(void) { // at the game's own speed
             fclose(f);
     }
     return paced;
+}
+
+// An emulator's SD card answers at once. The file test/card.txt makes each step of writing a save take that many
+// milliseconds; a minus sign in front has the save written without its thread, as up to version 1.4.
+static int card(void) {
+    static int kept = -100000;
+    if (kept == -100000) {
+        FILE *f = fopen(TEST "card.txt", "r");
+        kept = 0;
+        if (f) {
+            if (fscanf(f, "%d", &kept) != 1)
+                kept = 0;
+            fclose(f);
+        }
+    }
+    return kept;
+}
+bool test_save_thread(void) { return card() >= 0; }
+void test_card(void) {
+    if (card())
+        svcSleepThread(abs(card()) * 1000000ll);
 }
 
 void test_draw_begins(void) { sBegan = svcGetSystemTick(); }
