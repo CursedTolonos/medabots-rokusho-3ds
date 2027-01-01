@@ -86,7 +86,9 @@ be heard. Three things took that long on an old 3DS:
 - PC build: 422 recordings and scripts (13.8 million frames, 1 million of them of Metabee Version) give the same pictures,
   states, sound and saves as version 1.4. With the change to the TOWN MAP button described below, 415 of them (12.1 million
   frames) were compared again: only that button looks different, and a recording that stopped version 1.4 now goes on.
-- Not measured on a real console yet.
+- Link play between two PC copies, four runs with Robattles and trades: version 1.5 with itself, with version 1.4, and Rokusho
+  Version with Metabee Version; both sides saw the same Robattles.
+- Real console: version 1.5 was played on a New 3DS and works. Its times have not been measured on a real console yet.
 
 The TOWN MAP button, up to version 1.4: 27 areas are not on the Town Map (the river, the sewer, the Rubberobo base, the ant
 colony and the Kodine Kingdom). The game's item menu refuses the map there, but the button on the bottom screen opened it, and

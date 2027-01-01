@@ -8,6 +8,10 @@ bottom screen and work by touch.
 [**Download the latest version**](https://github.com/CursedTolonos/medabots-rokusho-3ds/releases/latest) ·
 [Report a problem](https://github.com/CursedTolonos/medabots-rokusho-3ds/issues)
 
+**New in version 1.5:** the game and its music go on while it saves, entering an area and starting a Robattle
+stutter much less, and a crash is gone. Up to version 1.4, TOWN MAP on the bottom screen can stop the game in places that are
+not on the map (the river, the sewer, the Rubberobo base, the ant colony and the Kodine Kingdom), so please update.
+
 **You need your own copy of the game**, one version or both. No ROM, graphics, sound, text or data of the game are included in the source
 or in the downloads. The port reads them from your ROM each time it starts.
 
@@ -23,6 +27,8 @@ or in the downloads. The port reads them from your ROM each time it starts.
 - Touch works everywhere; the buttons still do too.
 - The top screen is filled: the picture is 1.5 times as large, and while walking you see a little more to both sides than
   on the Game Boy Advance.
+- Saving happens in the background: the game and its music do not stop for it (from version 1.5 on).
+- Areas and Robattles start with much shorter pauses, which helps the older models most (from version 1.5 on).
 - A New 3DS runs at its slow clock most of the time, which keeps it cooler and saves battery (from version 1.4 on).
 - Fast forward and six save slots. Saves are ordinary 8 KB files, the same as emulators use.
 - Rokusho Version and Metabee Version, each with saves of its own.
@@ -129,7 +135,8 @@ Please make a copy of your save first, and
 
 ## How it was tested
 
-It has been played on a New 3DS, a New 3DS XL and, by a player, on an older 3DS. In the Azahar emulator and in a Linux
+It has been played on a New 3DS, a New 3DS XL and, by a player, on an older 3DS. Version 1.5 has been tried on a New 3DS, but
+its shorter pauses have only been measured in an emulator so far, not on an older console. In the Azahar emulator and in a Linux
 test build, recordings of button presses went through the whole story, from New Game to the staff roll, and through the
 side quests; both gave the same pictures, sound and saves. Details are in [docs/status.md](docs/status.md).
 
